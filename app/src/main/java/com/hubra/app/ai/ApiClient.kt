@@ -19,6 +19,7 @@ data class ApiReply(val text: String, val toolArguments: String? = null)
 data class ApiAttempt(val profile: ApiProfile, val model: String, val reply: ApiReply)
 
 class ApiClient(private val context: Context) {
+    private val baseHttpClient=sharedHttpClient
     private val logs = AppLogStore(context)
     private val schema = buildJsonObject {
         put("type","object"); putJsonObject("properties") {
@@ -51,9 +52,13 @@ class ApiClient(private val context: Context) {
             else if(jsonMode)putJsonObject("response_format") { put("type","json_object") }
         }
         val timeout=ApiProtocol.effectiveTimeoutSeconds(profile.timeoutSeconds).toLong()
-        val client=OkHttpClient.Builder().callTimeout(timeout,TimeUnit.SECONDS).connectTimeout(timeout,TimeUnit.SECONDS).readTimeout(timeout,TimeUnit.SECONDS).writeTimeout(timeout,TimeUnit.SECONDS).build()
-        val request=Request.Builder().url(ApiProtocol.endpoint(profile.baseUrl)).header("Authorization","Bearer $secret").post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()
-        CancellableHttp.read(client.newCall(request)) { response ->
+        val client=baseHttpClient.newBuilder().callTimeout(timeout,TimeUnit.SECONDS).connectTimeout(timeout,TimeUnit.SECONDS).readTimeout(timeout,TimeUnit.SECONDS).writeTimeout(timeout,TimeUnit.SECONDS).build()
+        val payloadText=payload.toString()
+        val request=Request.Builder().url(ApiProtocol.endpoint(profile.baseUrl)).header("Authorization","Bearer $secret").post(payloadText.toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+        val started=System.nanoTime()
+        val requestModel=modelOverride ?: if(attachmentId != null || probeImage)profile.imageModel else profile.textModel
+        logs.record("INFO","API","开始 ${profile.name} / $requestModel · 输入${payloadText.length}字符 · stream=${profile.streaming} tools=$useTools json=$jsonMode")
+        try { CancellableHttp.read(client.newCall(request)) { response ->
             if(!response.isSuccessful) {
                 val body=response.body?.string().orEmpty()
                 error(when(response.code){401,403->"API 密钥无效或无权限：${ApiProtocol.httpError(response.code,body).substringAfter("：","")}";429->"API 调用频率或额度受限，请稍后重试";else->ApiProtocol.httpError(response.code,body)})
@@ -79,6 +84,10 @@ class ApiClient(private val context: Context) {
                 val message=obj["choices"]?.jsonArray?.firstOrNull()?.jsonObject?.get("message")?.jsonObject ?: error("API 返回格式不兼容")
                 ApiReply(message["content"]?.jsonPrimitive?.contentOrNull.orEmpty(),message["tool_calls"]?.jsonArray?.firstOrNull()?.jsonObject?.get("function")?.jsonObject?.get("arguments")?.jsonPrimitive?.contentOrNull)
             }
+        }.also { reply -> logs.record("INFO","API","完成 ${profile.name} / $requestModel · ${((System.nanoTime()-started)/1_000_000)}ms · 输出${reply.text.length + (reply.toolArguments?.length ?: 0)}字符") }
+        } catch(e:Exception) {
+            logs.record("WARN","API","耗时 ${profile.name} / $requestModel · ${((System.nanoTime()-started)/1_000_000)}ms · ${e.message ?: "请求失败"}")
+            throw e
         }
     }
 
@@ -121,5 +130,9 @@ class ApiClient(private val context: Context) {
         val toolsOk=runCatching { val r=request(profile.copy(streaming=false),"连接测试，不执行任何操作。","调用 hubra_actions，reply填写OK，actions为空数组。",useTools=true);r.toolArguments?.let { ApiProtocol.parseActions(it,"probe").isEmpty() }==true }.getOrDefault(false)
         val imageOk=runCatching { val r=request(profile.copy(streaming=false),"请观察图片，描述主色。","只回答图片主要是什么颜色。",probeImage=true);r.text.contains("白") || r.text.contains("white",true) }.getOrDefault(false)
         return profile.copy(supportsJson=jsonOk,supportsTools=toolsOk,supportsImages=imageOk,testedAt=Instant.now().toString())
+    }
+
+    companion object {
+        private val sharedHttpClient=OkHttpClient.Builder().build()
     }
 }

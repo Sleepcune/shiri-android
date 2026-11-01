@@ -7,6 +7,11 @@ import com.hubra.app.ui.isOverdueTask
 import com.hubra.app.ui.mergeMealAttachmentIds
 import com.hubra.app.ui.reportSummary
 import com.hubra.app.ui.formatConversationForCopy
+import com.hubra.app.ui.expiredTaskOccurrences
+import com.hubra.core.InitialData
+import com.hubra.core.Task
+import com.hubra.core.TaskCompletion
+import java.time.LocalDate
 import com.hubra.core.Message
 import org.junit.Test
 import kotlin.test.*
@@ -39,6 +44,17 @@ class NavigationStateTest {
         assertTrue(isOverdueTask("2026-10-10", false, "2026-10-11"))
         assertFalse(isOverdueTask("2026-10-10", true, "2026-10-11"))
         assertFalse(isOverdueTask(null, false, "2026-10-11"))
+    }
+
+    @Test fun completedYesterdayDoesNotMakeRecurringTaskExpiredToday() {
+        val task=Task("daily","喝水",date="2026-10-07",repeat="daily")
+        val state=InitialData.create().copy(tasks=listOf(task),taskCompletions=listOf(TaskCompletion("done","daily","2026-10-07","2026-10-07T08:00:00Z")))
+        assertTrue(expiredTaskOccurrences(state,LocalDate.parse("2026-10-08")).isEmpty())
+    }
+
+    @Test fun incompleteRecurringTaskHasAnExpiredOccurrenceAfterMissedDay() {
+        val state=InitialData.create().copy(tasks=listOf(Task("daily","喝水",date="2026-10-07",repeat="daily")))
+        assertTrue(expiredTaskOccurrences(state,LocalDate.parse("2026-10-08")).any{it.task.id=="daily"})
     }
 
     @Test fun mealAttachmentEditAddsAndRemovesWithoutDuplicates() {

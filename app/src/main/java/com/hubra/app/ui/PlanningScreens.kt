@@ -52,7 +52,7 @@ import java.time.LocalDate
         "今天"->CoreFunctions.tasksForDate(s,date)
         "未来"->(1L..30L).flatMap{CoreFunctions.tasksForDate(s,today().plusDays(it)).filter{o->!o.completed && o.date!=null}}
         "已完成"->s.tasks.filter{!it.deleted && it.completed && it.repeat=="none"}.map{CoreFunctions.taskOccurrence(s,it)?:TaskOccurrence(it,it.date,it.time,true)}+s.taskCompletions.mapNotNull{c->s.tasks.find{!it.deleted && it.id==c.taskId}?.let{TaskOccurrence(it,c.date,it.time,true)}}
-        "已过期"->s.tasks.filter{!it.deleted && isOverdueTask(it.date,it.completed,today().toString())}.map{displayTask(s,it)}
+        "已过期"->expiredTaskOccurrences(s,today())
         else->s.tasks.filter{!it.deleted}.map{displayTask(s,it)}
     }
     Page {
@@ -71,6 +71,9 @@ private fun displayTask(s:AppState,t:Task):TaskOccurrence {
     for(offset in 0L..7L)CoreFunctions.tasksForDate(s,start.plusDays(offset)).find{it.task.id==t.id}?.let{return it}
     return base
 }
+internal fun expiredTaskOccurrences(s:AppState,today:LocalDate):List<TaskOccurrence> =
+    s.tasks.filter{!it.deleted && CoreFunctions.isTaskExpired(s,it,today)}.map{displayTask(s,it)}
+
 fun taskCourseLabel(s:AppState,t:Task):String? {
     val rule=s.courseRules.find{it.id==t.courseRuleId}?:return null
     val course=s.courses.find{it.id==rule.courseId}?:return "关联原课程"
