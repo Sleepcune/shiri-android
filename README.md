@@ -135,5 +135,5 @@ deliverables/                 已生成的 APK、校验和及测试摘要（不�
 
 ## 版本信息
 
-当前源码版本为 0.4.0，schema 为 3。请以 Gradle 配置和实际 APK 元数据为准，不要仅依据 README 推断发布状态或 GitHub 仓库地址。
+当前源码版本为 0.4.1，schema 为 3。请以 Gradle 配置和实际 APK 元数据为准，不要仅依据 README 推断发布状态或 GitHub 仓库地址。
 

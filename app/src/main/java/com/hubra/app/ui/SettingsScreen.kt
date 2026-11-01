@@ -19,9 +19,9 @@ import kotlinx.serialization.json.*
     val repository=context.hubra.repository
     var status by rememberSaveable{mutableStateOf("点击检查查看权限与下次提醒")}
     var appearanceOpen by remember{mutableStateOf(false)}
-    val version=remember(context){runCatching{context.packageManager.getPackageInfo(context.packageName,0).versionName}.getOrNull()?:"0.4.0"}
+    val version=remember(context){runCatching{context.packageManager.getPackageInfo(context.packageName,0).versionName}.getOrNull()?:"0.4.1"}
     val titles=mapOf("ai" to "AI 与记账规则","appearance" to "外观","timetable" to "学期与课表","reminders" to "通知与提醒","media" to "照片与清理","health" to "健康资料","widgets" to "桌面组件","backup" to "备份与导出","logs" to "运行日志","about" to "关于拾日")
-    Page {
+    if(subsection=="logs") LogsScreen() else Page {
         if(subsection=="index") {
             Text("设置",style=MaterialTheme.typography.headlineMedium)
             if(!s.settings.onboardingComplete)Section("首次设置"){

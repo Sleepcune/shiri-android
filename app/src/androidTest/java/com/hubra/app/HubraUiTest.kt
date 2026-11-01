@@ -2,6 +2,7 @@ package com.hubra.app
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.input.key.Key
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import android.view.KeyEvent
 import androidx.test.platform.app.InstrumentationRegistry
@@ -10,6 +11,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
+@OptIn(ExperimentalTestApi::class)
 class HubraUiTest {
     @get:Rule val compose=createAndroidComposeRule<MainActivity>()
     private fun pressBack() { InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);compose.waitForIdle() }
@@ -57,5 +59,15 @@ class HubraUiTest {
         compose.onNodeWithTag("chat.input").performTextInput("界面回归测试")
         compose.onNodeWithContentDescription("发送").performClick()
         compose.onNodeWithText("界面回归测试").assertExists()
+    }
+
+    @Test fun imeSendKeepsTheUserMessageVisibleImmediately() {
+        compose.onNodeWithTag("chat.input").performClick()
+        compose.onNodeWithTag("chat.input").performTextInput("ime_send_regression")
+        compose.onNodeWithTag("chat.input").performKeyInput { pressKey(Key.Enter) }
+        compose.waitUntil(timeoutMillis=5_000) {
+            compose.onAllNodesWithText("ime_send_regression").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("ime_send_regression").assertExists()
     }
 }

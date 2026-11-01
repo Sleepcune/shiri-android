@@ -17,6 +17,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -53,6 +61,12 @@ fun formatConversationForCopy(messages: List<Message>): String = messages
     LaunchedEffect(focusInput) { if(focusInput)focus.requestFocus() }
     LaunchedEffect(s.messages.size) { if(s.messages.isNotEmpty() && selected.isEmpty())scroll.animateScrollToItem(s.messages.lastIndex) }
     BackHandler(selected.isNotEmpty()) { selected=emptySet() }
+    fun submit() {
+        val input=text.trim()
+        if(busy || (input.isBlank() && attachmentId==null)) return
+        text=""
+        send(input.ifBlank { "请识别这张图片，信息不明确时先问我。" })
+    }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
             if(selected.isEmpty())TextButton(onClick=onOpenOverview){Icon(Icons.Default.WbSunny,null,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("今日总览")}
@@ -106,8 +120,11 @@ fun formatConversationForCopy(messages: List<Message>): String = messages
                 attachmentId?.let { id->s.attachments.find { it.id==id && it.deletedAt==null }?.let { a->Row(verticalAlignment=Alignment.CenterVertically){AsyncImage(model=AttachmentManager(context).file(a),contentDescription="待发送照片",modifier=Modifier.size(56.dp));TextButton(onClick=removeAttachment){Text("移除照片")}} } }
                 Row(verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     IconButton(onClick=pickImage,enabled=!busy){Icon(Icons.Default.AddPhotoAlternate,"添加图片")}
-                    OutlinedTextField(text,{text=it},modifier=Modifier.weight(1f).focusRequester(focus).testTag("chat.input"),placeholder={Text("记一笔，或安排今天…")},maxLines=5,enabled=!busy,shape=MaterialTheme.shapes.large)
-                    FilledIconButton(onClick={val input=text.trim();text="";send(input.ifBlank{"请识别这张图片，信息不明确时先问我。"})},enabled=!busy && (text.isNotBlank() || attachmentId!=null)){if(busy)CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp)else Icon(Icons.AutoMirrored.Filled.Send,"发送")}
+                    OutlinedTextField(text,{text=it},modifier=Modifier.weight(1f).focusRequester(focus).onPreviewKeyEvent { event ->
+                        if(event.type==KeyEventType.KeyDown && event.key==Key.Enter) { submit(); true } else false
+                    }.testTag("chat.input"),placeholder={Text("记一笔，或安排今天…")},singleLine=true,enabled=!busy,shape=MaterialTheme.shapes.large,
+                        keyboardOptions=KeyboardOptions(imeAction=ImeAction.Send),keyboardActions=KeyboardActions(onSend={submit()}))
+                    FilledIconButton(onClick=::submit,enabled=!busy && (text.isNotBlank() || attachmentId!=null)){if(busy)CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp)else Icon(Icons.AutoMirrored.Filled.Send,"发送")}
                 }
             }
         }

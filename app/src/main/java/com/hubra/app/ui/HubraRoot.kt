@@ -77,6 +77,27 @@ import kotlinx.serialization.json.*
     }
     val run:Run={job->if(!busy)scope.launch{busy=true;try{val result=job();busy=false;snackbar.showSnackbar(compactSnackbarMessage(result))}catch(e:CancellationException){throw e}catch(e:Exception){busy=false;snackbar.showSnackbar(compactSnackbarMessage(e.message?:"操作失败，请重试"))}finally{busy=false}}}
     val edit:Edit={editor=it}
+    val chatSend:(String)->Unit={text->
+        val attachment=attached
+        attached=null
+        focusChat=false
+        if(!busy)scope.launch{
+            busy=true
+            try { ChatService(context).send(text,attachment) }
+            catch(e:CancellationException){throw e}
+            catch(e:Exception){snackbar.showSnackbar(compactSnackbarMessage(e.message?:"操作失败，请重试"))}
+            finally { busy=false }
+        }
+    }
+    val chatRetry:(Message)->Unit={message->
+        if(!busy)scope.launch{
+            busy=true
+            try { ChatService(context).send(message.text,message.attachmentIds.firstOrNull(),message.mode,message.id) }
+            catch(e:CancellationException){throw e}
+            catch(e:Exception){snackbar.showSnackbar(compactSnackbarMessage(e.message?:"操作失败，请重试"))}
+            finally { busy=false }
+        }
+    }
     fun saveEditor(values:Map<String,String>) { val selected=editor?:return;scope.launch{busy=true;try{val result=selected.save(values);editor=null;busy=false;snackbar.showSnackbar(compactSnackbarMessage(result))}catch(e:Exception){busy=false;snackbar.showSnackbar(compactSnackbarMessage(e.message?:"请检查填写内容"))}finally{busy=false}} }
     val notificationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){allowed->run{SystemCoordinator(context).refresh();if(allowed)"通知已开启" else "通知权限未开启，可在系统设置中调整"}}
     val documentOut=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->if(uri!=null)run{
@@ -150,11 +171,14 @@ import kotlinx.serialization.json.*
         val settingsTitles=mapOf("ai" to "AI 与记账规则","appearance" to "外观","timetable" to "学期与课表","reminders" to "通知与提醒","health" to "健康资料","widgets" to "桌面组件","backup" to "备份与导出","logs" to "运行日志","about" to "关于拾日")
         Scaffold(topBar={if(page!="timetable")TopAppBar(title={Text(if(page.startsWith("settings:"))settingsTitles[page.substringAfter(':')]?:"设置"else rootTitles[page]?:"拾日",style=MaterialTheme.typography.titleLarge)},navigationIcon={if(navigation.stack.isNotEmpty())IconButton(onClick=::back){Icon(Icons.AutoMirrored.Filled.ArrowBack,contentDescription="返回")}},actions={if(busy)CircularProgressIndicator(Modifier.size(22.dp),strokeWidth=2.dp);if(!page.startsWith("settings"))IconButton(onClick={navigate("settings")}){Icon(Icons.Default.Settings,contentDescription="设置")}})},snackbarHost={SnackbarHost(snackbar){data->Snackbar(snackbarData=data,containerColor=MaterialTheme.colorScheme.surfaceVariant,contentColor=MaterialTheme.colorScheme.onSurface)}} ,bottomBar={
             if(navigation.stack.isEmpty())NavigationBar{listOf("chat" to "对话","ledger" to "账本","timetable" to "课表","tasks" to "待办").forEachIndexed{index,(id,label)->NavigationBarItem(modifier=Modifier.testTag("nav.$id"),selected=page==id,onClick={keyboard?.hide();navigate(id)},icon={Icon(when(index){0->Icons.AutoMirrored.Filled.Chat;1->Icons.Default.AccountBalanceWallet;2->Icons.Default.CalendarMonth;else->Icons.Default.Checklist},contentDescription=label)},label={Text(label)})}}
-        }){padding->Box(Modifier.padding(padding)) { androidx.compose.runtime.key(screenKey.value) { pageState.SaveableStateProvider(screenKey.value) {
+        }){padding->Box(Modifier.fillMaxSize().padding(padding)) { androidx.compose.runtime.key(screenKey.value) { pageState.SaveableStateProvider(screenKey.value) {
             when(screenKey.root){
                 "today"->TodayScreen(state,execute,edit,run,{if(it=="reconcile"){navigate("ledger");ledgerSection="核账"}else navigate(it)})
                 "ledger"->LedgerScreen(state,execute,edit,run,{pickImage(it)},{navigate("chat")},ledgerSection,openMedia={navigate("media")},addMealImage={id->pickImage("meal-edit:$id")},removeMealImage={mealId,attachmentId->run{val meal=repository.snapshot().meals.find{it.id==mealId && !it.deleted}?:error("餐食不存在");execute(operation("meal.update",meal.id,meal.version,args("attachmentIds" to JsonArray(mergeMealAttachmentIds(meal.attachmentIds,removed=listOf(attachmentId)).map(::JsonPrimitive)))));"照片已移除"}})
-                "chat"->ChatScreen(state,attached,busy,{attached=null},{pickImage("chat")},{text->{val attachment=attached;attached=null;focusChat=false;if(!busy)scope.launch{busy=true;try{ChatService(context).send(text,attachment)}catch(e:CancellationException){throw e}catch(e:Exception){snackbar.showSnackbar(compactSnackbarMessage(e.message?:"操作失败，请重试"))}finally{busy=false}}}},execute,run,edit,{message->if(!busy)scope.launch{busy=true;try{ChatService(context).send(message.text,message.attachmentIds.firstOrNull(),message.mode,message.id)}catch(e:CancellationException){throw e}catch(e:Exception){snackbar.showSnackbar(compactSnackbarMessage(e.message?:"操作失败，请重试"))}finally{busy=false}}},focusInput=focusChat,onOpenOverview={navigate("today")},openMedia={navigate("media")},onOpenOperation={collection,id->operationTarget=collection to id})
+                "chat"->ChatScreen(
+                    s=state,attachmentId=attached,busy=busy,removeAttachment={attached=null},pickImage={pickImage("chat")},send=chatSend,
+                    execute=execute,run=run,edit=edit,retry=chatRetry,focusInput=focusChat,onOpenOverview={navigate("today")},openMedia={navigate("media")},onOpenOperation={collection,id->operationTarget=collection to id}
+                )
                 "timetable"->TimetableScreen(state,execute,edit,run,{pickImage("course")},{backupAction(it)},pickBackground={pickImage("background")},openSettings={navigate("settings:timetable")})
                 "tasks"->TasksScreen(state,execute,edit,run)
                 "media"->MediaScreen(state,run)
