@@ -3,6 +3,7 @@ package com.hubra.app.ai
 import android.content.Context
 import android.util.Base64
 import com.hubra.app.hubra
+import com.hubra.app.data.AppLogStore
 import com.hubra.app.media.AttachmentManager
 import com.hubra.core.*
 import kotlinx.coroutines.Dispatchers
@@ -15,8 +16,10 @@ import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 data class ApiReply(val text: String, val toolArguments: String? = null)
+data class ApiAttempt(val profile: ApiProfile, val model: String, val reply: ApiReply)
 
 class ApiClient(private val context: Context) {
+    private val logs = AppLogStore(context)
     private val schema = buildJsonObject {
         put("type","object"); putJsonObject("properties") {
             putJsonObject("reply") { put("type","string") }
@@ -29,14 +32,14 @@ class ApiClient(private val context: Context) {
             } }
         };put("required",JsonArray(listOf(JsonPrimitive("reply"),JsonPrimitive("actions"))))
     }
-    suspend fun request(profile: ApiProfile, system: String, user: String, attachmentId: String?=null, useTools: Boolean=false, jsonMode: Boolean=false, probeImage: Boolean=false): ApiReply = withContext(Dispatchers.IO) {
+    suspend fun request(profile: ApiProfile, system: String, user: String, attachmentId: String?=null, useTools: Boolean=false, jsonMode: Boolean=false, probeImage: Boolean=false, modelOverride: String?=null): ApiReply = withContext(Dispatchers.IO) {
         val secret=context.hubra.secrets.get(profile.id) ?: error("请先在设置中填写 ${profile.name} 的 API Key")
         val image = if(probeImage) "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6WQAAAABJRU5ErkJggg==" else attachmentId?.let { id ->
             val a=context.hubra.repository.snapshot().attachments.firstOrNull { it.id==id } ?: error("图片不存在")
             Base64.encodeToString(AttachmentManager(context).file(a).readBytes(),Base64.NO_WRAP)
         }
         val payload=buildJsonObject {
-            put("model",if(image!=null)profile.imageModel else profile.textModel);put("stream",profile.streaming)
+            put("model",modelOverride ?: if(image!=null)profile.imageModel else profile.textModel);put("stream",profile.streaming)
             put("messages",buildJsonArray {
                 add(buildJsonObject { put("role","system");put("content",system) })
                 add(buildJsonObject { put("role","user"); if(image==null)put("content",user) else put("content",buildJsonArray {
@@ -47,10 +50,14 @@ class ApiClient(private val context: Context) {
             if(useTools) { put("tools",buildJsonArray { add(buildJsonObject { put("type","function");putJsonObject("function") { put("name","hubra_actions");put("description","Return validated Hubra action requests. The app executes them and reports actual outcomes.");put("parameters",schema) } }) });putJsonObject("tool_choice") { put("type","function");putJsonObject("function") { put("name","hubra_actions") } } }
             else if(jsonMode)putJsonObject("response_format") { put("type","json_object") }
         }
-        val client=OkHttpClient.Builder().callTimeout(profile.timeoutSeconds.coerceIn(10,180).toLong(),TimeUnit.SECONDS).connectTimeout(20,TimeUnit.SECONDS).build()
+        val timeout=ApiProtocol.effectiveTimeoutSeconds(profile.timeoutSeconds).toLong()
+        val client=OkHttpClient.Builder().callTimeout(timeout,TimeUnit.SECONDS).connectTimeout(timeout,TimeUnit.SECONDS).readTimeout(timeout,TimeUnit.SECONDS).writeTimeout(timeout,TimeUnit.SECONDS).build()
         val request=Request.Builder().url(ApiProtocol.endpoint(profile.baseUrl)).header("Authorization","Bearer $secret").post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()
         CancellableHttp.read(client.newCall(request)) { response ->
-            if(!response.isSuccessful)error(when(response.code){401,403->"API 密钥无效或无权限";429->"API 调用频率或额度受限，请稍后重试";else->"API 请求失败（HTTP ${response.code}）"})
+            if(!response.isSuccessful) {
+                val body=response.body?.string().orEmpty()
+                error(when(response.code){401,403->"API 密钥无效或无权限：${ApiProtocol.httpError(response.code,body).substringAfter("：","")}";429->"API 调用频率或额度受限，请稍后重试";else->ApiProtocol.httpError(response.code,body)})
+            }
             val body=response.body ?: error("API 返回空响应")
             if(profile.streaming && response.header("Content-Type").orEmpty().contains("text/event-stream")) {
                 val content=StringBuilder();val arguments=StringBuilder()
@@ -74,6 +81,40 @@ class ApiClient(private val context: Context) {
             }
         }
     }
+
+    suspend fun requestWithFallback(profiles: List<ApiProfile>, preferredId: String, system: String, user: String,
+        attachmentId: String? = null, useTools: Boolean = false, jsonMode: Boolean = false, probeImage: Boolean = false): ApiAttempt {
+        val image = attachmentId != null || probeImage
+        val failures = mutableListOf<String>()
+        for (profile in ApiProtocol.profileCandidates(profiles, preferredId)) {
+            if (context.hubra.secrets.get(profile.id).isNullOrBlank()) {
+                failures += "${profile.name}：未填写 API Key"
+                continue
+            }
+            val models = ApiProtocol.modelCandidates(profile, image)
+            if (models.isEmpty()) {
+                failures += "${profile.name}：未填写${if (image) "图片" else "文本"}模型"
+                continue
+            }
+            for (model in models) {
+                try {
+                    logs.record("INFO","API","尝试 ${profile.name} / $model")
+                    val reply=request(profile,system,user,attachmentId,useTools && profile.supportsTools,jsonMode && profile.supportsJson,probeImage,model)
+                    logs.record("INFO","API","成功 ${profile.name} / $model")
+                    return ApiAttempt(profile,model,reply)
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) {
+                    val detail=e.message ?: "请求失败"
+                    logs.record("WARN","API","失败 ${profile.name} / $model：$detail")
+                    failures += "${profile.name} / $model：$detail"
+                }
+            }
+        }
+        val detail="所有 API 配置均失败：${failures.joinToString("；").take(900)}"
+        logs.record("ERROR","API",detail)
+        error(detail)
+    }
+
     suspend fun probe(profile: ApiProfile): ApiProfile {
         request(profile.copy(streaming=false),"你是连接测试助手。只回答 OK。","连接测试")
         val jsonOk=runCatching { val r=request(profile.copy(streaming=false),"只输出JSON对象。","输出 {\"ok\":true}",jsonMode=true);ApiProtocol.parseEnvelope(r.text)["ok"]?.jsonPrimitive?.boolean==true }.getOrDefault(false)

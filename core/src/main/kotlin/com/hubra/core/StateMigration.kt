@@ -32,7 +32,30 @@ object StateMigration {
             3 -> state
             else -> throw IllegalArgumentException("不支持的数据版本：${state.schemaVersion}")
         }
-        val settings = base.settings.copy(aiContextMessageCount = base.settings.aiContextMessageCount.coerceIn(1, 20))
+        val legacyDefault = base.profiles.firstOrNull { profile ->
+            profile.id == "monk" && profile.name == "Monk" && profile.baseUrl == "https://monk.party/v1" &&
+                profile.textModel == "monk" && profile.imageModel == "monk"
+        }
+        val profiles = base.profiles.map { profile ->
+            if (profile.id == legacyDefault?.id) profile.copy(
+                name = "自定义 API",
+                baseUrl = "",
+                textModel = "",
+                imageModel = "",
+                textModels = emptyList(),
+                imageModels = emptyList(),
+                supportsImages = false,
+                supportsTools = false,
+                supportsJson = false,
+                testedAt = null
+            ) else profile
+        }
+        val settings = base.settings.copy(
+            activeProfileId = base.settings.activeProfileId,
+            imageProfileId = base.settings.imageProfileId,
+            reportProfileId = base.settings.reportProfileId,
+            aiContextMessageCount = base.settings.aiContextMessageCount.coerceIn(1, 20)
+        )
         val deferrals = base.taskDeferrals.mapNotNull { item ->
             runCatching { java.time.LocalDate.parse(item.sourceDate); java.time.LocalDate.parse(item.targetDate); item }
                 .getOrNull()
@@ -41,7 +64,7 @@ object StateMigration {
             if (report.summary.isNotBlank() || report.content.isBlank()) report
             else report.copy(summary = report.content.lineSequence().filter { it.isNotBlank() }.take(3).joinToString("\n").take(150))
         }
-        return base.copy(schemaVersion = 3, settings = settings, taskDeferrals = deferrals, reports = reports)
+        return base.copy(schemaVersion = 3, settings = settings, profiles = profiles, taskDeferrals = deferrals, reports = reports)
     }
     fun migrate(state: AppState, now: Instant): AppState = toV3(state, now)
     private fun validInstant(value:String)=runCatching{Instant.parse(value)}.isSuccess

@@ -6,6 +6,24 @@ import kotlinx.serialization.json.*
 
 class SettingsIntegrityTest {
     private val now=Instant.parse("2026-10-07T14:00:00Z")
+
+    @Test fun newStateDoesNotShipWithAThirdPartyApiOrModel() {
+        val state=InitialData.create()
+        assertTrue(state.profiles.isEmpty())
+        assertEquals("",state.settings.activeProfileId)
+    }
+
+    @Test fun legacyMonkPlaceholderIsClearedDuringMigration() {
+        val state=InitialData.create().copy(
+            profiles=listOf(ApiProfile("monk","Monk","https://monk.party/v1","monk","monk")),
+            settings=InitialData.create().settings.copy(activeProfileId="monk",imageProfileId="monk",reportProfileId="monk")
+        )
+        val migrated=StateMigration.toV3(state,now)
+        assertEquals(1,migrated.profiles.size)
+        assertEquals("",migrated.profiles.single().baseUrl)
+        assertEquals("",migrated.profiles.single().textModel)
+        assertEquals("monk",migrated.settings.activeProfileId)
+    }
     @Test fun settingsCannotInvalidateExistingWeeksPeriodsOrExceptionPeriods() {
         val s=InitialData.create().copy(courseExceptions=listOf(CourseException("exception","matrix-wed","2026-10-07",startPeriod=11,endPeriod=11)))
         val args=listOf(buildJsonObject{put("semesterWeeks",6)},

@@ -49,9 +49,10 @@ class ReportService(private val context: Context) {
             "\n明日课程：\n"+CoreFunctions.occurrences(snapshot,tomorrow).joinToString("\n") { "${it.start} ${it.name} · ${it.room}${if(it.pending)"（候选）"else ""}" }.ifBlank { "无" }+
             "\n明日待办：\n"+CoreFunctions.tasksForDate(snapshot,tomorrow).filter { !it.completed }.joinToString("\n") { "${it.time.orEmpty()} ${it.task.title}" }.ifBlank { "无" }
         val profile=current.profiles.firstOrNull { it.id==current.settings.reportProfileId } ?: error("日报 API 未配置")
+        val candidates=ApiProtocol.profileCandidates(current.profiles,current.settings.reportProfileId)
         val payload="仅分析以下餐食，不重算或复述资金事实，不推断漏记等于漏吃。\n餐食：${HubraJson.json.encodeToString(meals.map { it.copy(attachmentIds=emptyList(),analysis="") })}\n用户资料：${HubraJson.json.encodeToString(snapshot.settings.health)}"
         try {
-            val reply=ApiClient(context).request(profile,Prompts.nutrition,payload)
+            val reply=ApiClient(context).requestWithFallback(candidates,current.settings.reportProfileId,Prompts.nutrition,payload).reply
             require(reply.text.isNotBlank()) { "AI返回空日报" }
             val content = "$fixedFacts\n\n饮食回顾与建议\n${reply.text}"
             context.hubra.repository.update { s->checkCurrent(s);s.copy(reports=s.reports.map { if(it.id==reportId)it.copy(status="ready",content=content,summary=summaryOf(reply.text))else it }) }

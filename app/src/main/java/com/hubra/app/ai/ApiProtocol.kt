@@ -16,8 +16,30 @@ object ApiProtocol {
         "accountRule.create","accountRule.update","accountRule.delete","meal.create","meal.update","meal.delete","course.create","course.update","course.delete",
         "courseRule.create","courseRule.update","courseRule.delete","course.exception","courseException.update","courseException.delete","course.import","course.calendar.adjust","course.day.copy",
         "task.create","task.update","task.delete","task.defer","task.complete","task.restore","semester.update","settings.update","undo","query")
-    fun capabilitiesFor(previous: ApiProfile?, baseUrl: String, textModel: String, imageModel: String, keyChanged: Boolean): ApiProfile? =
-        previous?.takeUnless { keyChanged || it.baseUrl != baseUrl || it.textModel != textModel || it.imageModel != imageModel }
+    fun capabilitiesFor(previous: ApiProfile?, baseUrl: String, textModel: String, imageModel: String, keyChanged: Boolean,
+        textModels: List<String> = previous?.textModels.orEmpty(), imageModels: List<String> = previous?.imageModels.orEmpty()): ApiProfile? =
+        previous?.takeUnless { keyChanged || it.baseUrl != baseUrl || it.textModel != textModel || it.imageModel != imageModel || it.textModels != textModels || it.imageModels != imageModels }
+
+    fun profileCandidates(profiles: List<ApiProfile>, preferredId: String): List<ApiProfile> =
+        profiles.filter { it.baseUrl.isNotBlank() }.let { available ->
+            available.filter { it.id == preferredId } + available.filterNot { it.id == preferredId }
+        }
+
+    fun modelCandidates(profile: ApiProfile, image: Boolean): List<String> =
+        (if (image) listOf(profile.imageModel) + profile.imageModels else listOf(profile.textModel) + profile.textModels)
+            .map { it.trim() }.filter { it.isNotBlank() }.distinct()
+
+    fun httpError(code: Int, body: String): String {
+        val detail = runCatching {
+            HubraJson.json.parseToJsonElement(body).jsonObject["error"]?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull
+        }.getOrNull()?.trim().orEmpty().ifBlank { body.trim().replace(Regex("\\s+"), " ").take(240) }
+        return "API 请求失败（HTTP $code）" + detail.takeIf { it.isNotBlank() }?.let { "：$it" }.orEmpty()
+    }
+
+    fun parseModels(value: String): List<String> = value.split(',', '，', '\n', ';', '；').map { it.trim() }.filter { it.isNotBlank() }.distinct()
+
+    fun effectiveTimeoutSeconds(value: Int): Int = value.coerceIn(10, 180)
+
     fun endpoint(base: String): String {
         val uri=URI(base.trim()); require(uri.scheme=="https" && !uri.host.isNullOrBlank() && uri.userInfo==null && uri.query==null && uri.fragment==null) { "API 地址必须是有效 HTTPS 地址" }
         val url=base.trim().trimEnd('/')

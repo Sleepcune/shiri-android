@@ -46,4 +46,16 @@ class HubraUiTest {
         compose.onNodeWithText("AI 与记账规则").performClick()
         compose.onNodeWithText("设置 AI 上下文条数").assertExists()
     }
+
+    @Test fun logsScreenOpensWithoutLeavingTheApp() {
+        compose.onNodeWithContentDescription("设置").performClick()
+        compose.onNode(hasText("运行日志") and hasClickAction()).performClick()
+        compose.onNodeWithText("运行日志").assertExists()
+    }
+
+    @Test fun sendingTextKeepsTheUserMessageVisibleImmediately() {
+        compose.onNodeWithTag("chat.input").performTextInput("界面回归测试")
+        compose.onNodeWithContentDescription("发送").performClick()
+        compose.onNodeWithText("界面回归测试").assertExists()
+    }
 }

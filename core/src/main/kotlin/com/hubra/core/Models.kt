@@ -35,14 +35,15 @@ object HubraJson { val json = Json { ignoreUnknownKeys = true; encodeDefaults = 
 @Serializable data class TaskOccurrence(val task: Task, val date: String?, val time: String?, val completed: Boolean)
 @Serializable data class Reconciliation(val id: String, val accountId: String, val actualCents: Long, val predictedCents: Long?, val differenceCents: Long?, val cutoff: String, val stale: Boolean = false, val version: Long = 1, val deleted: Boolean = false)
 @Serializable data class AccountRule(val id: String, val keyword: String, val accountId: String, val version: Long = 1, val deleted: Boolean = false)
-@Serializable data class ApiProfile(val id: String, val name: String, val baseUrl: String, val textModel: String = "monk", val imageModel: String = "monk", val timeoutSeconds: Int = 60,
-    val streaming: Boolean = false, val supportsImages: Boolean = false, val supportsTools: Boolean = false, val supportsJson: Boolean = false, val testedAt: String? = null)
+@Serializable data class ApiProfile(val id: String, val name: String, val baseUrl: String, val textModel: String = "", val imageModel: String = "", val timeoutSeconds: Int = 60,
+    val textModels: List<String> = emptyList(), val imageModels: List<String> = emptyList(), val streaming: Boolean = false,
+    val supportsImages: Boolean = false, val supportsTools: Boolean = false, val supportsJson: Boolean = false, val testedAt: String? = null)
 @Serializable data class HealthProfile(val highUricAcid: Boolean = true, val lowBmi: Boolean = true, val heightCm: String = "", val weightKg: String = "", val uricAcid: String = "", val testDate: String = "", val restrictions: String = "", val doctorAdvice: String = "")
 @Serializable data class TimetableAppearance(val fontSizeSp: Int = 12, val rowHeightDp: Int = 64, val cornerRadiusDp: Int = 8,
     val opacity: Float = .85f, val showWeekends: Boolean = true, val showTeacher: Boolean = false, val showTimes: Boolean = true,
     val backgroundColor: String = "#F3F4FC", val backgroundAttachmentId: String? = null)
 @Serializable data class Settings(val semesterStart: String = "2026-08-24", val semesterWeeks: Int = 20, val periods: List<Period> = emptyList(), val timezone: String = "Asia/Shanghai",
-    val activeProfileId: String = "monk", val imageProfileId: String = "monk", val reportProfileId: String = "monk", val courseReminderMinutes: Int = 15,
+    val activeProfileId: String = "", val imageProfileId: String = "", val reportProfileId: String = "", val courseReminderMinutes: Int = 15,
     val nightlyReminder: Boolean = true, val nightlyTime: String = "22:00", val onboardingComplete: Boolean = false, val health: HealthProfile = HealthProfile(), val lastExportAt: String? = null, val activeSemesterId: String = "default",
     val themeMode: String = "system", val photoCleanupEnabled: Boolean = false, val photoRetentionDays: Int = 90,
     val lastPhotoCleanupAt: String? = null, val lastPhotoCleanupCount: Int = 0, val lastPhotoCleanupBytes: Long = 0,

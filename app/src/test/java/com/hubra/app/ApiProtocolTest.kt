@@ -30,8 +30,36 @@ class ApiProtocolTest {
         assertTrue(ApiProtocol.permitsInMode("chat","meal.update"))
     }
     @Test fun normalizesCompatibleEndpoints() {
-        assertEquals("https://monk.party/v1/chat/completions", ApiProtocol.endpoint("https://monk.party/v1/"))
-        assertEquals("https://monk.party/v1/chat/completions", ApiProtocol.endpoint("https://monk.party/v1/chat/completions"))
+        assertEquals("https://api.example.com/v1/chat/completions", ApiProtocol.endpoint("https://api.example.com/v1/"))
+        assertEquals("https://api.example.com/v1/chat/completions", ApiProtocol.endpoint("https://api.example.com/v1/chat/completions"))
+    }
+
+    @Test fun candidateProfilesPutTheSelectedProfileFirstAndSkipDuplicates() {
+        val profiles = listOf(
+            ApiProfile("first", "First", "https://first.example/v1", "one", "one"),
+            ApiProfile("second", "Second", "https://second.example/v1", "two", "two"),
+            ApiProfile("third", "Third", "https://third.example/v1", "three", "three")
+        )
+        assertEquals(listOf("second", "first", "third"), ApiProtocol.profileCandidates(profiles, "second").map { it.id })
+        assertEquals(listOf("first", "second", "third"), ApiProtocol.profileCandidates(profiles, "missing").map { it.id })
+    }
+
+    @Test fun modelCandidatesKeepPrimaryFirstAndRemoveDuplicates() {
+        val profile = ApiProfile("p", "服务", "https://example.com/v1", "primary", "image", textModels = listOf("backup", "primary", ""), imageModels = listOf("vision-backup", "image"))
+        assertEquals(listOf("primary", "backup"), ApiProtocol.modelCandidates(profile, image = false))
+        assertEquals(listOf("image", "vision-backup"), ApiProtocol.modelCandidates(profile, image = true))
+        assertEquals(listOf("a", "b", "c"), ApiProtocol.parseModels("a, b\nc；a"))
+    }
+
+    @Test fun httpErrorKeepsProviderMessageForDiagnosis() {
+        assertEquals("API 请求失败（HTTP 400）：模型不存在", ApiProtocol.httpError(400, "{\"error\":{\"message\":\"模型不存在\"}}"))
+        assertEquals("API 请求失败（HTTP 502）", ApiProtocol.httpError(502, ""))
+    }
+
+    @Test fun requestTimeoutIsAppliedToConnectionReadAndCallTimeouts() {
+        assertEquals(60, ApiProtocol.effectiveTimeoutSeconds(60))
+        assertEquals(10, ApiProtocol.effectiveTimeoutSeconds(1))
+        assertEquals(180, ApiProtocol.effectiveTimeoutSeconds(300))
     }
     @Test fun editingProfileMetadataPreservesSuccessfulCapabilityDetection() {
         val profile = ApiProfile("p", "服务", "https://example.com/v1", "text", "image", supportsImages = true, supportsTools = true, supportsJson = true, testedAt = "2026-10-23T00:00:00Z")

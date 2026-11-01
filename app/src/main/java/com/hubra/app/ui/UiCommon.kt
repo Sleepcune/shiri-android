@@ -1,5 +1,7 @@
 package com.hubra.app.ui
 
+import android.content.ClipData
+import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -7,9 +9,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.hubra.core.*
 import kotlinx.serialization.json.*
 import java.math.BigDecimal
@@ -25,7 +30,7 @@ fun args(vararg pairs: Pair<String, Any?>): JsonObject = JsonObject(pairs.map { 
 }.toMap())
 fun operation(kind: String, target: String? = null, version: Long? = null, values: JsonObject = args()): Operation = Operation(uid(),kind,target,version,values)
 
-data class Input(val key: String, val label: String, val initial: String = "", val type: String = "text", val options: List<Pair<String,String>> = emptyList(), val required: Boolean = false)
+data class Input(val key: String, val label: String, val initial: String = "", val type: String = "text", val options: List<Pair<String,String>> = emptyList(), val required: Boolean = false, val placeholder: String = "")
 data class Editor(val title: String, val inputs: List<Input>, val help: String = "", val save: suspend (Map<String,String>) -> String, val remove: (suspend () -> String)? = null)
 typealias Edit = (Editor) -> Unit
 typealias Run = (suspend () -> String) -> Unit
@@ -34,8 +39,9 @@ typealias Run = (suspend () -> String) -> Unit
 @Composable fun EditorDialog(editor: Editor, busy: Boolean, onClose: () -> Unit, onSave: (Map<String,String>) -> Unit, onDelete: () -> Unit) {
     var values by rememberSaveable(editor.title,editor.inputs.map{it.initial}) { mutableStateOf(editor.inputs.associate{it.key to it.initial}) }
     fun change(key:String,value:String){values=values+mapOf(key to value)}
-    ModalBottomSheet(onDismissRequest={if(!busy)onClose()}) {
-        Column(Modifier.fillMaxWidth().imePadding().padding(horizontal=20.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+    Dialog(onDismissRequest={if(!busy)onClose()},properties=DialogProperties(usePlatformDefaultWidth=false)) {
+        Surface(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=24.dp).imePadding().navigationBarsPadding().heightIn(max=LocalConfiguration.current.screenHeightDp.dp*.88f),shape=MaterialTheme.shapes.large) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Text(editor.title,style=MaterialTheme.typography.headlineSmall)
             if(editor.help.isNotBlank()) Text(editor.help,style=MaterialTheme.typography.bodySmall)
             editor.inputs.forEach { field ->
@@ -43,13 +49,14 @@ typealias Run = (suspend () -> String) -> Unit
                 when {
                     field.type=="bool" -> Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(field.label,Modifier.weight(1f));Switch(value=="true",{change(field.key,it.toString())},enabled=!busy)}
                     field.options.isNotEmpty() -> Choice(field.label,value,field.options,{change(field.key,it)},enabled=!busy)
-                    else -> OutlinedTextField(value,{change(field.key,it)},label={Text(field.label)},modifier=Modifier.fillMaxWidth(),enabled=!busy,singleLine=field.type!="multiline",minLines=if(field.type=="multiline")2 else 1,
+                    else -> OutlinedTextField(value,{change(field.key,it)},label={Text(field.label)},placeholder={field.placeholder.takeIf{it.isNotBlank()}?.let{Text(it)}},modifier=Modifier.fillMaxWidth(),enabled=!busy,singleLine=field.type!="multiline",minLines=if(field.type=="multiline")2 else 1,
                         visualTransformation=if(field.type=="secret")PasswordVisualTransformation() else VisualTransformation.None)
                 }
             }
             Button(onClick={onSave(values)},enabled=!busy && editor.inputs.all{!it.required || values[it.key].orEmpty().isNotBlank()},modifier=Modifier.fillMaxWidth()){Text(if(busy)"保存中…" else "保存")}
-            Row { if(editor.remove!=null)TextButton(onClick=onDelete,enabled=!busy){Text("删除",color=MaterialTheme.colorScheme.error)};TextButton(onClick=onClose,enabled=!busy){Text("取消")} }
+            Row { if(editor.remove!=null)TextButton(onClick=onDelete,enabled=!busy){Text("删除",color=MaterialTheme.colorScheme.error)};TextButton(onClick=onClose,enabled=!busy){Text("取消")}}
             Spacer(Modifier.height(24.dp))
+            }
         }
     }
 }
@@ -100,4 +107,8 @@ fun reportSummary(content: String, maxLines: Int = 3): String {
     val lines = content.lines()
     if (lines.size <= maxLines) return content
     return lines.take(maxLines).joinToString("\n") + "\n…"
+}
+
+fun copyText(context: Context, label: String, text: String) {
+    context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(label, text))
 }

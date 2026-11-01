@@ -28,6 +28,10 @@ import com.hubra.core.*
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
+fun formatConversationForCopy(messages: List<Message>): String = messages
+    .filter { it.text.isNotBlank() }
+    .joinToString("\n\n") { "${if (it.role == "user") "你" else "拾日"}：\n${it.text}" }
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable fun ChatScreen(s:AppState,attachmentId:String?,busy:Boolean,removeAttachment:()->Unit,pickImage:()->Unit,send:(String)->Unit,execute:Execute,run:Run,edit:Edit,retry:(Message)->Unit,
     focusInput:Boolean=false,onOpenOverview:()->Unit={},openMedia:()->Unit={},onOpenOperation:((String,String)->Unit)?=null) {
@@ -53,13 +57,16 @@ import java.time.LocalDate
         Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
             if(selected.isEmpty())TextButton(onClick=onOpenOverview){Icon(Icons.Default.WbSunny,null,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("今日总览")}
             else Row(verticalAlignment=Alignment.CenterVertically){TextButton(onClick={selected=emptySet()}){Text("取消")};Text("已选 ${ChatHistory.selection(s,selected).size} 条")}
-            Box {
-                if(selected.isNotEmpty())IconButton(onClick={confirmIds=selected}){Icon(Icons.Default.DeleteOutline,"删除所选对话")}
-                else IconButton(onClick={menu=true}){Icon(Icons.Default.MoreHoriz,"对话菜单")}
-                DropdownMenu(menu,onDismissRequest={menu=false}) {
-                    DropdownMenuItem(text={Text("图片管理")},onClick={menu=false;openMedia()})
-                    DropdownMenuItem(text={Text("按日期清除记录")},onClick={menu=false;dateDialog=true},enabled=s.messages.isNotEmpty())
-                    DropdownMenuItem(text={Text("清空全部对话")},onClick={menu=false;confirmIds=s.messages.map { it.id }.toSet()},enabled=s.messages.isNotEmpty())
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Box {
+                    if(selected.isNotEmpty())IconButton(onClick={confirmIds=selected}){Icon(Icons.Default.DeleteOutline,"删除所选对话")}
+                    else IconButton(onClick={menu=true}){Icon(Icons.Default.MoreHoriz,"对话菜单")}
+                    DropdownMenu(menu,onDismissRequest={menu=false}) {
+                        DropdownMenuItem(text={Text("图片管理")},onClick={menu=false;openMedia()})
+                        DropdownMenuItem(text={Text("复制全部对话")},onClick={menu=false;copyText(context,"拾日对话",formatConversationForCopy(s.messages));feedback="对话已复制"},enabled=s.messages.isNotEmpty())
+                        DropdownMenuItem(text={Text("按日期清除记录")},onClick={menu=false;dateDialog=true},enabled=s.messages.isNotEmpty())
+                        DropdownMenuItem(text={Text("清空全部对话")},onClick={menu=false;confirmIds=s.messages.map { it.id }.toSet()},enabled=s.messages.isNotEmpty())
+                    }
                 }
             }
         }

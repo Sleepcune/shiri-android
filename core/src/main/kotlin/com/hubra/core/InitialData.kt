@@ -20,6 +20,6 @@ object InitialData {
                 rule("matrix-wed","matrix",3,7,8,(3..10).toList(),"南雍-西353"),rule("matrix-fri","matrix",5,9,10,sparse,"南雍-西353"),rule("matrix-extra","matrix",2,9,10,listOf(5),"南雍-西353"),
                 rule("control-extra","control",6,5,7,listOf(3),"南雍-西311"),rule("control-fri","control",5,5,7,(4..18).toList(),"南雍-西353"),
                 rule("functional-tue","functional",2,5,6,(3..10).toList(),"南雍-西447"),rule("functional-thu","functional",4,3,4,sparse,"南雍-西447"),rule("signal-mon","signal",1,5,6,(3..18).toList(),"南雍-西353"),
-                rule("modeling-candidate","modeling",3,3,4,listOf(7),"南雍-西353")),profiles=listOf(ApiProfile("monk","Monk","https://monk.party/v1")))
+                rule("modeling-candidate","modeling",3,3,4,listOf(7),"南雍-西353")))
     }
 }

@@ -19,8 +19,8 @@ import kotlinx.serialization.json.*
     val repository=context.hubra.repository
     var status by rememberSaveable{mutableStateOf("点击检查查看权限与下次提醒")}
     var appearanceOpen by remember{mutableStateOf(false)}
-    val version=remember(context){runCatching{context.packageManager.getPackageInfo(context.packageName,0).versionName}.getOrNull()?:"0.2.0"}
-    val titles=mapOf("ai" to "AI 与记账规则","appearance" to "外观","timetable" to "学期与课表","reminders" to "通知与提醒","media" to "照片与清理","health" to "健康资料","widgets" to "桌面组件","backup" to "备份与导出","about" to "关于拾日")
+    val version=remember(context){runCatching{context.packageManager.getPackageInfo(context.packageName,0).versionName}.getOrNull()?:"0.4.0"}
+    val titles=mapOf("ai" to "AI 与记账规则","appearance" to "外观","timetable" to "学期与课表","reminders" to "通知与提醒","media" to "照片与清理","health" to "健康资料","widgets" to "桌面组件","backup" to "备份与导出","logs" to "运行日志","about" to "关于拾日")
     Page {
         if(subsection=="index") {
             Text("设置",style=MaterialTheme.typography.headlineMedium)
@@ -30,12 +30,13 @@ import kotlinx.serialization.json.*
             }
             Section("使用与显示") {SettingsLink("AI 与记账规则","多个 API、模型检测、付款默认规则"){onNavigate("ai")};SettingsLink("外观","跟随系统、浅色与深色"){onNavigate("appearance")};SettingsLink("学期与课表",activeSemesterName(s)){onNavigate("timetable")};SettingsLink("桌面组件","下一节课、待办与今日总览"){onNavigate("widgets")}}
             Section("提醒与个人资料") {SettingsLink("通知与提醒","核账、上课与待办提醒"){onNavigate("reminders")};SettingsLink("照片与清理","照片库、存储用量与保留期限"){onNavigate("media")};SettingsLink("健康资料","尿酸、体重、饮食限制与医生建议"){onNavigate("health")}}
-            Section("数据") {SettingsLink("备份与导出","加密备份、流水与课表"){onNavigate("backup")};SettingsLink("关于拾日",version){onNavigate("about")}}
+            Section("数据") {SettingsLink("备份与导出","加密备份、流水与课表"){onNavigate("backup")};SettingsLink("运行日志","API 请求、切换和错误诊断"){onNavigate("logs")};SettingsLink("关于拾日",version){onNavigate("about")}}
         } else {
             when(subsection){
                 "ai" -> {
-                    Section("AI 服务","密钥加密保存在此手机；默认不自动切换服务商。") {
-                        s.profiles.forEach{p->Text(p.name,style=MaterialTheme.typography.titleSmall);Text("${p.baseUrl}\n文本 ${p.textModel} · 图片 ${p.imageModel}",style=MaterialTheme.typography.bodySmall);Text(if(p.testedAt==null)"尚未检测能力" else "图片 ${if(p.supportsImages)"支持" else "未通过"} · 工具 ${if(p.supportsTools)"支持" else "未通过"} · JSON ${if(p.supportsJson)"支持" else "未通过"}",style=MaterialTheme.typography.labelSmall);ActionRow("编辑" to {edit(profileEditor(context,p))},"检测连接" to {run{val tested=ApiClient(context).probe(p);repository.update{it.copy(profiles=it.profiles.map{old->if(old.id==tested.id)tested else old})};"能力检测完成"}});HorizontalDivider()}
+                    Section("AI 服务","密钥加密保存在此手机；请求失败会按配置列表顺序切换到下一个，并跳过未填写密钥的配置。") {
+                        if(s.profiles.isEmpty())Text("尚未配置 API。点击“＋ API 配置”后，Base URL 和模型会以浅色提示显示，可直接输入。")
+                        s.profiles.forEach{p->Text(p.name,style=MaterialTheme.typography.titleSmall);Text("${p.baseUrl}\n文本 ${listOf(p.textModel).plus(p.textModels).filter{it.isNotBlank()}.joinToString(" → ")} · 图片 ${listOf(p.imageModel).plus(p.imageModels).filter{it.isNotBlank()}.joinToString(" → ")}",style=MaterialTheme.typography.bodySmall);Text(if(p.testedAt==null)"尚未检测能力" else "图片 ${if(p.supportsImages)"支持" else "未通过"} · 工具 ${if(p.supportsTools)"支持" else "未通过"} · JSON ${if(p.supportsJson)"支持" else "未通过"}",style=MaterialTheme.typography.labelSmall);ActionRow("编辑" to {edit(profileEditor(context,p))},"检测连接" to {run{val tested=ApiClient(context).probe(p);repository.update{it.copy(profiles=it.profiles.map{old->if(old.id==tested.id)tested else old})};"能力检测完成"}});HorizontalDivider()}
                         TextButton(onClick={edit(profileEditor(context))}){Text("＋ API 配置")}
                         TextButton(onClick={edit(Editor("默认 AI 服务",listOf(Input("chat","统一对话",s.settings.activeProfileId,options=s.profiles.map{it.id to it.name}),Input("image","图片 / 课表",s.settings.imageProfileId,options=s.profiles.map{it.id to it.name}),Input("report","饮食 / 日报",s.settings.reportProfileId,options=s.profiles.map{it.id to it.name})),save={v->execute(operation("settings.update",values=args("activeProfileId" to v.text("chat"),"imageProfileId" to v.text("image"),"reportProfileId" to v.text("report"))))}))}){Text("选择默认服务")}
                         TextButton(onClick = {
@@ -65,6 +66,7 @@ import kotlinx.serialization.json.*
                 "health" -> Section("用于饮食分析的资料","可选填写，不影响其他功能。") {Text("身高 ${s.settings.health.heightCm.ifBlank{"未填写"}} cm · 体重 ${s.settings.health.weightKg.ifBlank{"未填写"}} kg");TextButton(onClick={edit(healthEditor(s,execute))}){Text("编辑健康资料")}}
                 "widgets" -> Section("桌面组件") {Text("长按桌面 → 添加组件 → 拾日。可以添加下一节课、今日 / 本周课表、待办、今日支出及总览。");Text("每个组件可以分别设置账户、筛选、深浅主题、透明度和金额显示；金额默认遮盖。");TextButton(onClick={run{SystemCoordinator(context).refresh();"组件刷新已安排"}}){Text("刷新所有组件")}}
                 "backup" -> Section("备份与导出","最近导出：${s.settings.lastExportAt?:"尚未导出"}") {ActionRow("加密备份" to {backup("export")},"完整恢复" to {backup("restore")});TextButton(onClick={backup("snapshots")}){Text("本机快照与恢复")};ActionRow("账单 CSV" to {backup("csv")},"课表 JSON" to {backup("courses-out")},"导入课表" to {backup("courses-in")});Text("每日自动快照保留最近 7 份。内部快照不能防止卸载或手机损坏，请定期导出到其他设备。",style=MaterialTheme.typography.bodySmall)}
+                "logs" -> LogsScreen()
                 "about" -> Section("拾日 $version") {Text("记录一天，安排明天。\n记账 · 课表 · 待办 · 对话");Text("数据保存在此手机，API 只收到处理当前请求所需的信息。");Text("人民币 · Asia/Shanghai",style=MaterialTheme.typography.labelMedium)}
             }
         }
@@ -72,7 +74,29 @@ import kotlinx.serialization.json.*
     if(appearanceOpen)TimetableAppearanceSheet(s,execute,run,pickBackground){appearanceOpen=false}
 }
 @Composable private fun SettingsLink(title:String,detail:String,onClick:()->Unit) {TextButton(onClick=onClick,modifier=Modifier.fillMaxWidth()){Column(Modifier.weight(1f)){Text(title,style=MaterialTheme.typography.titleSmall);Text(detail,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)};Text("›")}}
-private fun profileEditor(context:android.content.Context,p:ApiProfile?=null):Editor=Editor(if(p==null)"新增 API 配置" else "编辑 API 配置",listOf(Input("name","配置名称",p?.name?:"",required=true),Input("url","Base URL",p?.baseUrl?:"",required=true),Input("key","API Key（留空保留现有）",type="secret"),Input("text","文本模型",p?.textModel?:"",required=true),Input("image","图片模型",p?.imageModel?:"",required=true),Input("timeout","超时秒数",(p?.timeoutSeconds?:60).toString(),required=true),Input("streaming","流式输出",(p?.streaming?:false).toString(),type="bool")),help="新配置不会预填服务商地址；能力检测需先保存密钥。修改地址或模型后将重新检测能力。",save={v->val url=v.text("url").trimEnd('/');ApiProtocol.endpoint(url);val timeout=v.text("timeout").toInt();require(timeout in 5..300){"超时范围为 5–300 秒"};val keyChanged=v.text("key").isNotBlank();val capabilities=ApiProtocol.capabilitiesFor(p,url,v.text("text"),v.text("image"),keyChanged);val profile=ApiProfile(id=p?.id?:uid(),name=v.text("name"),baseUrl=url,textModel=v.text("text"),imageModel=v.text("image"),timeoutSeconds=timeout,streaming=v.text("streaming").toBoolean(),supportsImages=capabilities?.supportsImages?:false,supportsTools=capabilities?.supportsTools?:false,supportsJson=capabilities?.supportsJson?:false,testedAt=capabilities?.testedAt);if(v.text("key").isNotBlank())context.hubra.secrets.put(profile.id,v.text("key"));context.hubra.repository.update{s->s.copy(profiles=if(p==null)s.profiles+profile else s.profiles.map{if(it.id==p.id)profile else it})};"API 配置已保存"},remove=p?.let{{val s=context.hubra.repository.snapshot();require(s.profiles.size>1){"请保留至少一个 API 配置"};val fallback=s.profiles.first{it.id!=p.id}.id;context.hubra.repository.update{current->current.copy(profiles=current.profiles.filter{it.id!=p.id},settings=current.settings.copy(activeProfileId=if(current.settings.activeProfileId==p.id)fallback else current.settings.activeProfileId,imageProfileId=if(current.settings.imageProfileId==p.id)fallback else current.settings.imageProfileId,reportProfileId=if(current.settings.reportProfileId==p.id)fallback else current.settings.reportProfileId))};context.hubra.secrets.put(p.id,"");"配置已删除"}})
+private fun profileEditor(context:android.content.Context,p:ApiProfile?=null):Editor {
+    val title=if(p==null)"新增 API 配置" else "编辑 API 配置"
+    val inputs=listOf(
+        Input("name","配置名称",p?.name.orEmpty(),required=true,placeholder="例如：工作 API"),
+        Input("url","Base URL",p?.baseUrl.orEmpty(),required=true,placeholder="例如：https://api.example.com/v1"),
+        Input("key","API Key（留空保留现有）",type="secret"),
+        Input("text","文本模型（主模型）",p?.textModel.orEmpty(),required=true,placeholder="例如：gpt-4o-mini"),
+        Input("textModels","文本备用模型（逗号或换行分隔，可空）",p?.textModels?.joinToString("\n").orEmpty(),type="multiline",placeholder="例如：gpt-4.1-mini\ngpt-4o-mini"),
+        Input("image","图片模型（主模型）",p?.imageModel.orEmpty(),required=true,placeholder="例如：gpt-4o-mini"),
+        Input("imageModels","图片备用模型（逗号或换行分隔，可空）",p?.imageModels?.joinToString("\n").orEmpty(),type="multiline",placeholder="例如：gpt-4o-mini"),
+        Input("timeout","超时秒数",(p?.timeoutSeconds?:60).toString(),required=true),
+        Input("streaming","流式输出",(p?.streaming?:false).toString(),type="bool")
+    )
+    return Editor(title,inputs,help="Base URL 和模型没有预填值，浅色提示文字可以直接覆盖输入。请求失败时会按配置列表顺序切换到下一个配置，并在同一配置内依次尝试备用模型。能力检测需先保存密钥。",save={v->
+        val url=v.text("url").trimEnd('/');ApiProtocol.endpoint(url)
+        val timeout=v.text("timeout").toInt();require(timeout in 5..300){"超时范围为 5–300 秒"}
+        val textModels=ApiProtocol.parseModels(v.text("textModels"));val imageModels=ApiProtocol.parseModels(v.text("imageModels"))
+        val keyChanged=v.text("key").isNotBlank();val capabilities=ApiProtocol.capabilitiesFor(p,url,v.text("text"),v.text("image"),keyChanged,textModels,imageModels)
+        val profile=ApiProfile(id=p?.id?:uid(),name=v.text("name"),baseUrl=url,textModel=v.text("text"),imageModel=v.text("image"),textModels=textModels,imageModels=imageModels,timeoutSeconds=timeout,streaming=v.text("streaming").toBoolean(),supportsImages=capabilities?.supportsImages?:false,supportsTools=capabilities?.supportsTools?:false,supportsJson=capabilities?.supportsJson?:false,testedAt=capabilities?.testedAt)
+        if(v.text("key").isNotBlank())context.hubra.secrets.put(profile.id,v.text("key"))
+        context.hubra.repository.update{s->s.copy(profiles=if(p==null)s.profiles+profile else s.profiles.map{if(it.id==p.id)profile else it})};"API 配置已保存"
+    },remove=p?.let{{val s=context.hubra.repository.snapshot();require(s.profiles.size>1){"请保留至少一个 API 配置"};val fallback=s.profiles.first{it.id!=p.id}.id;context.hubra.repository.update{current->current.copy(profiles=current.profiles.filter{it.id!=p.id},settings=current.settings.copy(activeProfileId=if(current.settings.activeProfileId==p.id)fallback else current.settings.activeProfileId,imageProfileId=if(current.settings.imageProfileId==p.id)fallback else current.settings.imageProfileId,reportProfileId=if(current.settings.reportProfileId==p.id)fallback else current.settings.reportProfileId))};context.hubra.secrets.put(p.id,"");"配置已删除"}})
+}
 private fun accountRuleEditor(s:AppState,execute:Execute,r:AccountRule?=null)=Editor("永久默认账户规则",listOf(Input("keyword","关键词",r?.keyword?:"",required=true),Input("accountId","默认账户",r?.accountId?:"wechat",options=accountOptions(s))),save={v->execute(operation(if(r==null)"accountRule.create" else "accountRule.update",r?.id,r?.version,args("keyword" to v.text("keyword"),"accountId" to v.text("accountId"))))},remove=r?.let{{execute(operation("accountRule.delete",it.id,it.version))}})
 private fun healthEditor(s:AppState,execute:Execute):Editor {
     val h=s.settings.health
