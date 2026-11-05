@@ -53,7 +53,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     if (scheduled.at <= now && !ReminderReschedule.canCatchUp(current, scheduled, now)) {
                         journal.discarded("已超过有效提醒范围：$key"); return@withLock
                     }
-                    var title = scheduled.title.ifBlank { "拾日" }
+                    var title = scheduled.title.ifBlank { "素日" }
                     var body = intent.getStringExtra("body").orEmpty()
                     if (kind == "course") {
                         ReminderPlan.courseOccurrence(current, scheduled)?.let { title = it.name; body = "${it.start} · ${it.room}" }

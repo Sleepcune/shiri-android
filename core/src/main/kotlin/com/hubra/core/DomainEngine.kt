@@ -295,6 +295,7 @@ object DomainEngine {
                     require(settings.periods.zipWithNext().all{(x,y)->x.number<y.number && LocalTime.parse(x.end)<=LocalTime.parse(y.start)}){"课节必须按时间顺序排列"}
                     LocalTime.parse(settings.nightlyTime);require(settings.timezone=="Asia/Shanghai"){"当前版本使用中国标准时间"}
                     require(settings.themeMode in setOf("system","light","dark")){"外观模式无效"}
+                    require(settings.palette in setOf("ink","cinnabar","celadon")){"配色方案无效"}
                     require(settings.aiContextMessageCount in 1..20){"AI上下文消息数应为1到20"}
                     require(settings.photoRetentionDays in 1..36500 && settings.lastPhotoCleanupCount>=0 && settings.lastPhotoCleanupBytes>=0){"图片清理设置无效"}
                     require(settings.timetableAppearances.keys.all{id->s.semesters.any{it.id==id}}){"课表外观对应的学期不存在"}

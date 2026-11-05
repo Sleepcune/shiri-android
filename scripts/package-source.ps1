@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $destination = Join-Path $projectRoot 'deliverables'
 New-Item -ItemType Directory -Force -Path $destination | Out-Null
-$archive = Join-Path $destination 'Shiri-0.4.3-source.zip'
+$archive = Join-Path $destination 'Suri-0.5.0-source.zip'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $stream = [System.IO.File]::Open($archive, [System.IO.FileMode]::Create)
 $zip = [System.IO.Compression.ZipArchive]::new($stream, [System.IO.Compression.ZipArchiveMode]::Create)

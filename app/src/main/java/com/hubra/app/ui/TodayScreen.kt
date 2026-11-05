@@ -22,7 +22,7 @@ import java.time.LocalDate
     val tasks=CoreFunctions.tasksForDate(s,date).filter{!it.completed}
     Page {
         Text("${date.monthValue} 月 ${date.dayOfMonth} 日 · ${CoreFunctions.weekNumber(s.settings,date)?.let{"第 $it 周"}?:"未开学"}",style=MaterialTheme.typography.headlineSmall)
-        if(!s.settings.onboardingComplete) Section("欢迎使用拾日","余额与 API 都可以稍后配置；手动功能支持离线使用。课程已按截图预填。") {
+        if(!s.settings.onboardingComplete) Section("欢迎使用素日","余额与 API 都可以稍后配置；手动功能支持离线使用。课程已按截图预填。") {
             Text("1 · 四账户初始余额    2 · 学期与作息\n3 · API 密钥    4 · 通知与桌面组件")
             ActionRow("开始设置" to {navigate("settings")},"暂时跳过" to {run{execute(operation("settings.update",values=args("onboardingComplete" to true)))}})
         }

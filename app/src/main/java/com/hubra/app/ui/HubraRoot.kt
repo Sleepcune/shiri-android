@@ -12,8 +12,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -165,12 +169,12 @@ import kotlinx.serialization.json.*
             }
         }
     }
-    ShiriTheme(state.settings.themeMode) {
+    SuriTheme(state.settings.themeMode,state.settings.palette) {
         BackHandler(enabled=editor==null && restoreCandidate==null && launchCourse==null && operationTarget==null && (keyboardVisible || navigation.back()!=null)) { back() }
-        val rootTitles=mapOf("chat" to "拾日","ledger" to "账本","tasks" to "待办","today" to "今日总览","reports" to "日报历史","settings" to "设置","media" to "图片与存储")
-        val settingsTitles=mapOf("ai" to "AI 与记账规则","appearance" to "外观","timetable" to "学期与课表","reminders" to "通知与提醒","health" to "健康资料","widgets" to "桌面组件","backup" to "备份与导出","logs" to "运行日志","about" to "关于拾日")
-        Scaffold(topBar={if(page!="timetable")TopAppBar(title={Text(if(page.startsWith("settings:"))settingsTitles[page.substringAfter(':')]?:"设置"else rootTitles[page]?:"拾日",style=MaterialTheme.typography.titleLarge)},navigationIcon={if(navigation.stack.isNotEmpty())IconButton(onClick=::back){Icon(Icons.AutoMirrored.Filled.ArrowBack,contentDescription="返回")}},actions={if(busy)CircularProgressIndicator(Modifier.size(22.dp),strokeWidth=2.dp);if(!page.startsWith("settings"))IconButton(onClick={navigate("settings")}){Icon(Icons.Default.Settings,contentDescription="设置")}})},snackbarHost={SnackbarHost(snackbar){data->Snackbar(snackbarData=data,containerColor=MaterialTheme.colorScheme.surfaceVariant,contentColor=MaterialTheme.colorScheme.onSurface)}} ,bottomBar={
-            if(navigation.stack.isEmpty())NavigationBar{listOf("chat" to "对话","ledger" to "账本","timetable" to "课表","tasks" to "待办").forEachIndexed{index,(id,label)->NavigationBarItem(modifier=Modifier.testTag("nav.$id"),selected=page==id,onClick={keyboard?.hide();navigate(id)},icon={Icon(when(index){0->Icons.AutoMirrored.Filled.Chat;1->Icons.Default.AccountBalanceWallet;2->Icons.Default.CalendarMonth;else->Icons.Default.Checklist},contentDescription=label)},label={Text(label)})}}
+        val rootTitles=mapOf("chat" to "素日","ledger" to "账本","tasks" to "待办","today" to "今日总览","reports" to "日报历史","settings" to "设置","media" to "图片与存储")
+        val settingsTitles=mapOf("ai" to "AI 与记账规则","appearance" to "外观","timetable" to "学期与课表","reminders" to "通知与提醒","health" to "健康资料","widgets" to "桌面组件","backup" to "备份与导出","logs" to "运行日志","about" to "关于素日")
+        Scaffold(containerColor=MaterialTheme.colorScheme.background,topBar={if(page!="timetable")TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background,scrolledContainerColor=MaterialTheme.colorScheme.background),title={Text(if(page.startsWith("settings:"))settingsTitles[page.substringAfter(':')]?:"设置"else rootTitles[page]?:"素日",style=MaterialTheme.typography.titleLarge)},navigationIcon={if(navigation.stack.isNotEmpty())IconButton(onClick=::back){Icon(Icons.AutoMirrored.Outlined.ArrowBack,contentDescription="返回")}},actions={if(busy)CircularProgressIndicator(Modifier.size(22.dp),strokeWidth=2.dp);if(!page.startsWith("settings"))IconButton(onClick={navigate("settings")}){Icon(Icons.Outlined.Settings,contentDescription="设置")}})},snackbarHost={SnackbarHost(snackbar){data->Snackbar(snackbarData=data,containerColor=MaterialTheme.colorScheme.surfaceVariant,contentColor=MaterialTheme.colorScheme.onSurface)}} ,bottomBar={
+            if(navigation.stack.isEmpty())Column{HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant);NavigationBar(containerColor=MaterialTheme.colorScheme.background,tonalElevation=0.dp){listOf("chat" to "对话","ledger" to "账本","timetable" to "课表","tasks" to "待办").forEachIndexed{index,(id,label)->NavigationBarItem(modifier=Modifier.testTag("nav.$id"),selected=page==id,colors=NavigationBarItemDefaults.colors(indicatorColor=MaterialTheme.colorScheme.secondaryContainer),onClick={keyboard?.hide();navigate(id)},icon={Icon(when(index){0->Icons.AutoMirrored.Outlined.Chat;1->Icons.Outlined.AccountBalanceWallet;2->Icons.Outlined.CalendarMonth;else->Icons.Outlined.Checklist},contentDescription=label)},label={Text(label)})}}}
         }){padding->Box(Modifier.fillMaxSize().padding(padding)) { androidx.compose.runtime.key(screenKey.value) { pageState.SaveableStateProvider(screenKey.value) {
             when(screenKey.root){
                 "today"->TodayScreen(state,execute,edit,run,{if(it=="reconcile"){navigate("ledger");ledgerSection="核账"}else navigate(it)})

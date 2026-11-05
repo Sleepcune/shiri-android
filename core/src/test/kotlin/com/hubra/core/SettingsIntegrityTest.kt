@@ -7,6 +7,16 @@ import kotlinx.serialization.json.*
 class SettingsIntegrityTest {
     private val now=Instant.parse("2026-10-07T14:00:00Z")
 
+    @Test fun paletteIsValidatedAndDefaultsToInk() {
+        val legacy=HubraJson.json.decodeFromString<Settings>("""{"themeMode":"dark"}""")
+        assertEquals("ink",legacy.palette)
+        val base=InitialData.create()
+        val changed=DomainEngine.apply(base,Operation("palette","settings.update",args=buildJsonObject{put("palette","celadon")}),now)
+        assertEquals("celadon",changed.state.settings.palette)
+        val rejected=DomainEngine.apply(base,Operation("bad-palette","settings.update",args=buildJsonObject{put("palette","neon")}),now)
+        assertEquals("failed",rejected.result.status);assertEquals("ink",rejected.state.settings.palette)
+    }
+
     @Test fun newStateDoesNotShipWithAThirdPartyApiOrModel() {
         val state=InitialData.create()
         assertTrue(state.profiles.isEmpty())

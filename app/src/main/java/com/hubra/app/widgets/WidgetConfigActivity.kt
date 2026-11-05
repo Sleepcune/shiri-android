@@ -14,7 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.hubra.app.hubra
-import com.hubra.app.ui.ShiriTheme
+import com.hubra.app.ui.SuriTheme
 import kotlinx.coroutines.launch
 
 class WidgetConfigActivity : ComponentActivity() {
@@ -25,7 +25,7 @@ class WidgetConfigActivity : ComponentActivity() {
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
         setContent {
             val state by hubra.repository.state.collectAsState()
-            ShiriTheme(state.settings.themeMode) {
+            SuriTheme(state.settings.themeMode,state.settings.palette) {
                 var mask by remember { mutableStateOf(true) }
                 var account by remember { mutableStateOf("campus") }
                 var filter by remember { mutableStateOf("today") }
@@ -45,7 +45,7 @@ class WidgetConfigActivity : ComponentActivity() {
                 }
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("拾日 · 桌面组件", style = MaterialTheme.typography.headlineMedium)
+                        Text("素日 · 桌面组件", style = MaterialTheme.typography.headlineMedium)
                         Text("每个组件可以分别设置，修改只影响当前组件。")
                         Row { Switch(mask, { mask = it }); Text("隐藏金额", Modifier.padding(12.dp)) }
                         Row { Switch(dark, { dark = it }); Text("深色背景", Modifier.padding(12.dp)) }

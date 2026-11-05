@@ -1,6 +1,8 @@
 <resources>
-    <string name="app_name">拾日</string>
-    <color name="shiri_icon_background">#F4ECDD</color>
-    <!-- 与 ShiriTheme 浅色 background 一致，避免启动时冷灰色闪一下。 -->
-    <color name="shiri_paper">#F7F2EA</color>
+    <string name="app_name">素日</string>
+    <!-- 图标与启动窗口：宣纸底、浓墨、朱印。与 SuriPalettes 的 ink 浅色一致，避免启动时颜色闪变。 -->
+    <color name="suri_icon_background">#F3F2EF</color>
+    <color name="suri_icon_ink">#1C1B1A</color>
+    <color name="suri_icon_seal">#A8322A</color>
+    <color name="suri_paper">#F3F2EF</color>
 </resources>

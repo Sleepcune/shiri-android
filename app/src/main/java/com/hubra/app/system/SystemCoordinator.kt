@@ -108,7 +108,7 @@ class SystemCoordinator(private val context: Context) {
     private fun pending(key: String): PendingIntent = PendingIntent.getBroadcast(context, 0,
         Intent(context, ReminderReceiver::class.java).setData(Uri.parse("hubra://reminder/${Uri.encode(key)}")), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     suspend fun testNotification() {
-        val delivered = sendNotification(context, "test", "拾日提醒测试", "通知已触发，可以继续检查锁屏及后台提醒。", "today")
+        val delivered = sendNotification(context, "test", "素日提醒测试", "通知已触发，可以继续检查锁屏及后台提醒。", "today")
         if(delivered)ReminderJournal(context).clearBlocked()
         prefs.edit().putString("lastTrigger", LocalDateTime.now(CoreFunctions.zone).toString())
             .putString("delivery", if (delivered) "测试通知已提交系统" else "测试未投递：通知权限或频道受限").apply()

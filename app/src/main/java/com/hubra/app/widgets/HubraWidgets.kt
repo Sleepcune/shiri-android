@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.graphics.Color
+import com.hubra.app.ui.SuriPalettes
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,7 +33,7 @@ private val alphaKey = floatPreferencesKey("alpha")
 
 enum class WidgetKind(val title: String, val page: String) {
     NEXT("下一节课", "timetable"), TODAY("今日课表", "timetable"), WEEK("本周课表", "timetable"),
-    TASKS("待办清单", "tasks"), SPENDING("今日支出", "ledger"), OVERVIEW("拾日", "today")
+    TASKS("待办清单", "tasks"), SPENDING("今日支出", "ledger"), OVERVIEW("素日", "today")
 }
 
 object Widgets {
@@ -66,10 +67,11 @@ abstract class HubraWidget(private val kind: WidgetKind) : GlanceAppWidget() {
             val state = context.hubra.repository.state.collectAsState(initial).value
             val prefs = currentState<Preferences>()
             val dark = prefs[themeKey] == "dark"
-            val foreground = if (dark) Color(0xFFEDE0D6) else Color(0xFF231A15)
-            val secondary = if (dark) Color(0xFFD4C3B8) else Color(0xFF6B5D54)
-            val accent = if (dark) Color(0xFFFFB4A5) else Color(0xFFB83A27)
-            val background = (if (dark) Color(0xFF201B17) else Color(0xFFFFFBF6)).copy(alpha = (prefs[alphaKey] ?: .96f).coerceIn(.65f, 1f))
+            val colors = SuriPalettes.widget(state.settings.palette, dark)
+            val foreground = colors.foreground
+            val secondary = colors.secondary
+            val accent = colors.accent
+            val background = colors.background.copy(alpha = (prefs[alphaKey] ?: .96f).coerceIn(.65f, 1f))
             val today = LocalDate.now(CoreFunctions.zone)
             val size = LocalSize.current
             val plan = WidgetLayoutPolicy.forSize(kind.name, size.width.value, size.height.value)
@@ -80,7 +82,7 @@ abstract class HubraWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                         val caption = when(kind) {
                             WidgetKind.WEEK -> "第${CoreFunctions.weekNumber(state.settings, today) ?: "—"}周 · ${semesterName(state)}"
                             WidgetKind.TODAY -> "今日课表 · ${semesterName(state)}"
-                            WidgetKind.OVERVIEW -> "拾日 · ${today.monthValue}月${today.dayOfMonth}日"
+                            WidgetKind.OVERVIEW -> "素日 · ${today.monthValue}月${today.dayOfMonth}日"
                             else -> kind.title
                         }
                         label(caption, foreground, plan.titleSp, GlanceModifier.defaultWeight().clickable(open(context, kind.page)), bold = true)
@@ -235,7 +237,7 @@ private fun taskItems(state: AppState,today: LocalDate,filter:String):List<TaskO
     val spend=if(masked)"••••" else money(CoreFunctions.expenseTotal(state,today))
     if(plan.overviewCourseCapacity==0) {
         if(plan.strip) {
-            stripHeading(next?.name ?: "拾日 · 近期无课",primary,config)
+            stripHeading(next?.name ?: "素日 · 近期无课",primary,config)
             label(next?.let{"${it.start}–${it.end} · ${it.room}"} ?: "今天 ${items.size} 项待办",secondary,11,GlanceModifier.height(16.dp).clickable(open(context,"timetable",next?.id ?: "")))
             label("待办 ${items.size} · 支出 $spend",secondary,11,GlanceModifier.height(18.dp).clickable(open(context,"today")))
             return

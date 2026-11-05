@@ -1,7 +1,0 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- 拾日：朱红印章，白文“日”字（字形镂空在印面上），轻微倾斜模拟手盖印。整体位于 66dp 安全区内。 -->
-    <group android:rotation="-5" android:pivotX="54" android:pivotY="54">
-        <path android:fillColor="#C8412D" android:pathData="M36,28h36a8,8 0,0 1,8 8v36a8,8 0,0 1,-8 8h-36a8,8 0,0 1,-8 -8v-36a8,8 0,0 1,8 -8z" />
-        <path android:fillColor="#F7F0E4" android:fillType="evenOdd" android:pathData="M41,35h26v38h-26zM47,41v10h14v-10zM47,57v10h14v-10z" />
-    </group>
-</vector>

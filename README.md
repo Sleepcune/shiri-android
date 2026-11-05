@@ -1,6 +1,6 @@
-# 拾日（Shiri）
+# 素日（Suri）
 
-拾日是一个离线优先的 Android 个人生活助手：把记账、课表、待办和饮食记录放在同一个本地数据模型中，并通过可选的 OpenAI-compatible API 提供对话、课表导入和日报能力。
+素日是一个离线优先的 Android 个人生活助手：把记账、课表、待办和饮食记录放在同一个本地数据模型中，并通过可选的 OpenAI-compatible API 提供对话、课表导入和日报能力。
 
 > 当前源码对应 Android 应用，不是 Windows 桌面应用。底层应用标识仍为 `com.hubra.app`，用于保持已安装版本、通知和本地数据的升级兼容性。
 
@@ -135,5 +135,5 @@ deliverables/                 已生成的 APK、校验和及测试摘要（不�
 
 ## 版本信息
 
-当前源码版本为 0.4.3，schema 为 3。请以 Gradle 配置和实际 APK 元数据为准，不要仅依据 README 推断发布状态或 GitHub 仓库地址。
+当前源码版本为 0.5.0，schema 为 3。请以 Gradle 配置和实际 APK 元数据为准，不要仅依据 README 推断发布状态或 GitHub 仓库地址。
 

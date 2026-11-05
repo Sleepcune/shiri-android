@@ -43,13 +43,15 @@ object HubraJson { val json = Json { ignoreUnknownKeys = true; encodeDefaults = 
 @Serializable data class HealthProfile(val highUricAcid: Boolean = true, val lowBmi: Boolean = true, val heightCm: String = "", val weightKg: String = "", val uricAcid: String = "", val testDate: String = "", val restrictions: String = "", val doctorAdvice: String = "")
 @Serializable data class TimetableAppearance(val fontSizeSp: Int = 12, val rowHeightDp: Int = 64, val cornerRadiusDp: Int = 8,
     val opacity: Float = .85f, val showWeekends: Boolean = true, val showTeacher: Boolean = false, val showTimes: Boolean = true,
-    val backgroundColor: String = "#F3F4FC", val backgroundAttachmentId: String? = null)
+    val backgroundColor: String = "#F5F1E8", val backgroundAttachmentId: String? = null)
 @Serializable data class Settings(val semesterStart: String = "2026-08-24", val semesterWeeks: Int = 20, val periods: List<Period> = emptyList(), val timezone: String = "Asia/Shanghai",
     val activeProfileId: String = "", val imageProfileId: String = "", val reportProfileId: String = "", val courseReminderMinutes: Int = 15,
     val nightlyReminder: Boolean = true, val nightlyTime: String = "22:00", val onboardingComplete: Boolean = false, val health: HealthProfile = HealthProfile(), val lastExportAt: String? = null, val activeSemesterId: String = "default",
     val themeMode: String = "system", val photoCleanupEnabled: Boolean = false, val photoRetentionDays: Int = 90,
     val lastPhotoCleanupAt: String? = null, val lastPhotoCleanupCount: Int = 0, val lastPhotoCleanupBytes: Long = 0,
-    val timetableAppearances: Map<String, TimetableAppearance> = emptyMap(), val aiContextMessageCount: Int = 5)
+    val timetableAppearances: Map<String, TimetableAppearance> = emptyMap(), val aiContextMessageCount: Int = 5,
+    /** 配色方案：ink 水墨（默认）/ cinnabar 朱砂 / celadon 青瓷。 */
+    val palette: String = "ink")
 @Serializable data class DailyReport(val id: String, val date: String, val cutoff: String, val dataRevision: Long, val status: String = "pending", val content: String = "", val stale: Boolean = false, val attempts: Int = 0, val summary: String = "") {
     val summaryText: String get() = summary
 }

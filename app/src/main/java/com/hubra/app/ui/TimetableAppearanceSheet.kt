@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
     var color by rememberSaveable(semesterId){mutableStateOf(original.backgroundColor)}
     var background by rememberSaveable(semesterId){mutableStateOf(original.backgroundAttachmentId)}
     LaunchedEffect(original.backgroundAttachmentId){background=original.backgroundAttachmentId}
-    val tint=runCatching{Color(android.graphics.Color.parseColor(color))}.getOrDefault(Color(0xFFF3F4FC))
+    val tint=runCatching{Color(android.graphics.Color.parseColor(color))}.getOrDefault(Color(0xFFF5F1E8))
     val validColor=Regex("#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?").matches(color)
     fun payload():JsonObject {
         val values=HubraJson.json.encodeToJsonElement(original).jsonObject.toMutableMap()
@@ -66,7 +66,7 @@ import kotlin.math.roundToInt
         ActionRow("选择背景图片" to pickBackground,"移除背景图片" to {background=null})
         if(background!=null)Text("已选择背景；照片清理时默认保护课表背景。",style=MaterialTheme.typography.bodySmall)
         Button(onClick={val values=payload();run{val result=execute(operation("settings.update",values=values));onClose();result}},enabled=validColor,modifier=Modifier.fillMaxWidth()){Text("保存显示设置")}
-        TextButton(onClick={font=12f;height=64f;corner=8f;opacity=.85f;weekends=true;teacher=false;times=true;color="#F3F4FC";background=null}){Text("恢复默认预览")}
+        TextButton(onClick={font=12f;height=64f;corner=8f;opacity=.85f;weekends=true;teacher=false;times=true;color="#F5F1E8";background=null}){Text("恢复默认预览")}
         Spacer(Modifier.height(24.dp))
     }}
 }

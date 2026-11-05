@@ -25,7 +25,7 @@ fun LogsScreen() {
             Text("记录 API 尝试、切换、失败原因和关键运行异常。不会记录请求正文或 API Key。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             ActionRow(
                 "刷新" to ::refresh,
-                "复制日志" to { copyText(context,"拾日运行日志",AppLogStore.formatForCopy(entries));feedback="日志已复制" }
+                "复制日志" to { copyText(context,"素日运行日志",AppLogStore.formatForCopy(entries));feedback="日志已复制" }
             )
             TextButton(onClick={store.clear();entries=emptyList();feedback="日志已清除"},enabled=entries.isNotEmpty()) { Text("清除日志",color=MaterialTheme.colorScheme.error) }
             if(feedback.isNotBlank())Text(feedback,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)

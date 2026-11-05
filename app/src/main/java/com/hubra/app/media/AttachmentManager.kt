@@ -163,7 +163,7 @@ class AttachmentManager(private val context: Context) {
         require(Build.VERSION.SDK_INT>=29) { "此系统请使用选择目录导出" }
         val s=context.hubra.repository.snapshot();var count=0
         s.attachments.filter{it.id in ids && it.deletedAt==null}.forEach { a->
-            val values=ContentValues().apply { put(MediaStore.Images.Media.DISPLAY_NAME,exportName(s,a));put(MediaStore.Images.Media.MIME_TYPE,"image/jpeg");put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/拾日/${categoryName(s,a)}/${month(a)}");put(MediaStore.Images.Media.IS_PENDING,1) }
+            val values=ContentValues().apply { put(MediaStore.Images.Media.DISPLAY_NAME,exportName(s,a));put(MediaStore.Images.Media.MIME_TYPE,"image/jpeg");put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/素日/${categoryName(s,a)}/${month(a)}");put(MediaStore.Images.Media.IS_PENDING,1) }
             val uri=context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values)?:error("无法创建相册图片")
             try { context.contentResolver.openOutputStream(uri)?.use{out->file(a).inputStream().use{it.copyTo(out)}}?:error("无法导出图片");context.contentResolver.update(uri,ContentValues().apply{put(MediaStore.Images.Media.IS_PENDING,0)},null,null);count++ }
             catch(e:Exception){context.contentResolver.delete(uri,null,null);throw e}

@@ -70,6 +70,6 @@ class NavigationStateTest {
             Message("u","user","记一笔", "2026-11-01T00:00:00Z"),
             Message("a","assistant","已完成", "2026-11-01T00:00:01Z")
         )
-        assertEquals("你：\n记一笔\n\n拾日：\n已完成", formatConversationForCopy(messages))
+        assertEquals("你：\n记一笔\n\n素日：\n已完成", formatConversationForCopy(messages))
     }
 }

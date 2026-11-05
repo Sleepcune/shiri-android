@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -27,7 +29,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -41,7 +42,7 @@ import java.time.LocalDate
 
 fun formatConversationForCopy(messages: List<Message>): String = messages
     .filter { it.text.isNotBlank() }
-    .joinToString("\n\n") { "${if (it.role == "user") "你" else "拾日"}：\n${it.text}" }
+    .joinToString("\n\n") { "${if (it.role == "user") "你" else "素日"}：\n${it.text}" }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable fun ChatScreen(s:AppState,attachmentId:String?,busy:Boolean,removeAttachment:()->Unit,pickImage:()->Unit,send:(String)->Unit,execute:Execute,run:Run,edit:Edit,retry:(Message)->Unit,
@@ -72,7 +73,7 @@ fun formatConversationForCopy(messages: List<Message>): String = messages
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-            if(selected.isEmpty())TextButton(onClick=onOpenOverview){Icon(Icons.Default.WbSunny,null,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("今日总览")}
+            if(selected.isEmpty())TextButton(onClick=onOpenOverview){Icon(Icons.Outlined.WbSunny,null,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("今日总览")}
             else Row(verticalAlignment=Alignment.CenterVertically){TextButton(onClick={selected=emptySet()}){Text("取消")};Text("已选 ${ChatHistory.selection(s,selected).size} 条")}
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Box {
@@ -80,7 +81,7 @@ fun formatConversationForCopy(messages: List<Message>): String = messages
                     else IconButton(onClick={menu=true}){Icon(Icons.Default.MoreHoriz,"对话菜单")}
                     DropdownMenu(menu,onDismissRequest={menu=false}) {
                         DropdownMenuItem(text={Text("图片管理")},onClick={menu=false;openMedia()})
-                        DropdownMenuItem(text={Text("复制全部对话")},onClick={menu=false;copyText(context,"拾日对话",formatConversationForCopy(s.messages));feedback="对话已复制"},enabled=s.messages.isNotEmpty())
+                        DropdownMenuItem(text={Text("复制全部对话")},onClick={menu=false;copyText(context,"素日对话",formatConversationForCopy(s.messages));feedback="对话已复制"},enabled=s.messages.isNotEmpty())
                         DropdownMenuItem(text={Text("按日期清除记录")},onClick={menu=false;dateDialog=true},enabled=s.messages.isNotEmpty())
                         DropdownMenuItem(text={Text("清空全部对话")},onClick={menu=false;confirmIds=s.messages.map { it.id }.toSet()},enabled=s.messages.isNotEmpty())
                     }
@@ -101,12 +102,12 @@ fun formatConversationForCopy(messages: List<Message>): String = messages
                 val chosen=m.id in ChatHistory.selection(s,selected)
                 Column(Modifier.fillMaxWidth(),horizontalAlignment=if(m.role=="user")Alignment.End else Alignment.Start) {
                     val mine=m.role=="user"
-                    Surface((if(mine)Modifier.widthIn(max=(LocalConfiguration.current.screenWidthDp*.82f).dp) else Modifier.fillMaxWidth()).combinedClickable(onClick={if(selected.isNotEmpty())selected=if(m.id in selected)selected-m.id else selected+m.id},onLongClick={selected=selected+m.id}),
-                        shape=if(mine)RoundedCornerShape(20.dp,6.dp,20.dp,20.dp) else RoundedCornerShape(6.dp,20.dp,20.dp,20.dp),
+                    Surface((if(mine)Modifier.fillMaxWidth(.82f).wrapContentWidth(Alignment.End) else Modifier.fillMaxWidth()).combinedClickable(onClick={if(selected.isNotEmpty())selected=if(m.id in selected)selected-m.id else selected+m.id},onLongClick={selected=selected+m.id}),
+                        shape=if(mine)RoundedCornerShape(14.dp,3.dp,14.dp,14.dp) else RoundedCornerShape(3.dp,14.dp,14.dp,14.dp),
                         color=if(chosen)MaterialTheme.colorScheme.secondaryContainer else if(mine)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                         border=if(mine || chosen)null else BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
                         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                            Text(if(m.role=="user")"你"else"拾日",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if(m.role=="user")"你"else"素日",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             m.attachmentIds.forEach { id ->
                                 val a=s.attachments.find { it.id==id }
                                 if(a==null || a.deletedAt!=null || a.deletionPending)Text(if(a?.deletionPending==true)"图片正在清理 · 对话文字保留" else "图片已清理 · 对话文字保留",style=MaterialTheme.typography.bodySmall)
@@ -121,14 +122,14 @@ fun formatConversationForCopy(messages: List<Message>): String = messages
                 }
             }
         }
-        Surface(color=MaterialTheme.colorScheme.surfaceContainerLow) {
+        Surface(color=MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxWidth().imePadding().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 attachmentId?.let { id->s.attachments.find { it.id==id && it.deletedAt==null }?.let { a->Row(verticalAlignment=Alignment.CenterVertically){AsyncImage(model=AttachmentManager(context).file(a),contentDescription="待发送照片",modifier=Modifier.size(56.dp));TextButton(onClick=removeAttachment){Text("移除照片")}} } }
                 Row(verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    IconButton(onClick=pickImage,enabled=!busy){Icon(Icons.Default.AddPhotoAlternate,"添加图片",tint=MaterialTheme.colorScheme.onSurfaceVariant)}
+                    IconButton(onClick=pickImage,enabled=!busy){Icon(Icons.Outlined.AddPhotoAlternate,"添加图片",tint=MaterialTheme.colorScheme.onSurfaceVariant)}
                     OutlinedTextField(text,{text=it},modifier=Modifier.weight(1f).focusRequester(focus).onPreviewKeyEvent { event ->
                         if(event.type==KeyEventType.KeyDown && event.key==Key.Enter) { submit(); true } else false
-                    }.testTag("chat.input"),placeholder={Text("记一笔，或安排今天…")},singleLine=true,enabled=!busy,shape=RoundedCornerShape(28.dp),
+                    }.testTag("chat.input"),placeholder={Text("记一笔，或安排今天…")},singleLine=true,enabled=!busy,shape=RoundedCornerShape(10.dp),
                         colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surfaceVariant,focusedContainerColor=MaterialTheme.colorScheme.surface,disabledContainerColor=MaterialTheme.colorScheme.surfaceVariant,unfocusedBorderColor=MaterialTheme.colorScheme.surfaceVariant),
                         keyboardOptions=KeyboardOptions(imeAction=ImeAction.Send),keyboardActions=KeyboardActions(onSend={submit()}))
                     FilledIconButton(onClick=::submit,enabled=!busy && (text.isNotBlank() || attachmentId!=null)){if(busy)CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp)else Icon(Icons.AutoMirrored.Filled.Send,"发送")}

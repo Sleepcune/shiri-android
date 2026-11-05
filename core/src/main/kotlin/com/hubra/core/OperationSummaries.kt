@@ -14,7 +14,7 @@ object OperationSummaries {
         "actualCents" to "实际余额","predictedCents" to "推算余额","differenceCents" to "差额","cutoff" to "核账截止时间","stale" to "核账状态",
         "code" to "课程代码","teacher" to "教师","color" to "颜色","pending" to "待补全","dayOfWeek" to "星期","startPeriod" to "开始节次","endPeriod" to "结束节次","weeks" to "周次","room" to "教室",
         "cancelled" to "停课","movedDate" to "调整日期","keyword" to "关键词","startDate" to "第一周首日","weekCount" to "学期周数","semesterStart" to "学期首日","semesterWeeks" to "学期周数",
-        "periods" to "作息","nightlyReminder" to "晚间核账提醒","nightlyTime" to "核账时间","courseReminderMinutes" to "课前提醒","themeMode" to "外观模式",
+        "periods" to "作息","nightlyReminder" to "晚间核账提醒","nightlyTime" to "核账时间","courseReminderMinutes" to "课前提醒","themeMode" to "外观模式","palette" to "配色方案",
         "photoCleanupEnabled" to "定期清理","photoRetentionDays" to "图片保留天数","health" to "健康资料","onboardingComplete" to "首次设置",
         "activeProfileId" to "对话 AI 配置","imageProfileId" to "图片 AI 配置","reportProfileId" to "日报 AI 配置","baseUrl" to "接口地址","textModel" to "文字模型","imageModel" to "图片模型","timeoutSeconds" to "超时秒数","streaming" to "流式输出")
     private fun objectOf(value:String?):JsonObject?=value?.let{runCatching{HubraJson.json.parseToJsonElement(it).jsonObject}.getOrNull()}
@@ -105,6 +105,7 @@ object OperationSummaries {
             key=="type"->mapOf("expense" to "支出","income" to "收入","refund" to "退款","transfer" to "转账","adjustment" to "余额调整")[raw]?:raw
             key=="repeat"->mapOf("none" to "不重复","daily" to "每天","weekdays" to "工作日","weekly" to "每周")[raw]?:raw
             key=="themeMode"->mapOf("system" to "跟随系统","light" to "浅色","dark" to "深色")[raw]?:raw
+            key=="palette"->mapOf("ink" to "水墨","cinnabar" to "朱砂","celadon" to "青瓷")[raw]?:raw
             key=="completed"->if(raw=="true")"已完成" else "未完成"
             key=="stale"->if(raw=="true")"受后续修改影响" else "有效"
             key=="dayOfWeek"->listOf("周一","周二","周三","周四","周五","周六","周日").getOrNull(raw.toIntOrNull()?.minus(1)?:-1)?:raw
