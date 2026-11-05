@@ -2,6 +2,7 @@ package com.hubra.app
 
 import com.hubra.app.ai.ApiProtocol
 import com.hubra.core.ApiProfile
+import com.hubra.core.HubraJson
 import kotlin.test.*
 import kotlinx.serialization.json.*
 
@@ -67,6 +68,49 @@ class ApiProtocolTest {
         assertNull(ApiProtocol.capabilitiesFor(profile, profile.baseUrl, profile.textModel, profile.imageModel, keyChanged = true))
         assertNull(ApiProtocol.capabilitiesFor(profile, "https://other.example/v1", profile.textModel, profile.imageModel, keyChanged = false))
         assertNull(ApiProtocol.capabilitiesFor(profile, profile.baseUrl, "new-text", profile.imageModel, keyChanged = false))
+    }
+    @Test fun reasoningEffortOnlySendsKnownLevels() {
+        assertEquals("none",ApiProtocol.reasoningEffort("none"))
+        assertEquals("low",ApiProtocol.reasoningEffort(" LOW "))
+        assertEquals("high",ApiProtocol.reasoningEffort("high"))
+        assertNull(ApiProtocol.reasoningEffort(""))
+        assertNull(ApiProtocol.reasoningEffort("turbo"))
+    }
+    @Test fun oldProfilesWithoutReasoningEffortKeepServerDefault() {
+        val old=HubraJson.json.decodeFromString<ApiProfile>("""{"id":"p","name":"旧","baseUrl":"https://api.example.com/v1"}""")
+        assertEquals("",old.reasoningEffort)
+    }
+    @Test fun reasoningRejectionIsRecognisedForRetry() {
+        assertTrue(ApiProtocol.rejectsReasoning(400,"""{"error":{"message":"Unrecognized request argument supplied: reasoning_effort"}}"""))
+        assertFalse(ApiProtocol.rejectsReasoning(400,"""{"error":{"message":"model not found"}}"""))
+        assertFalse(ApiProtocol.rejectsReasoning(500,"reasoning_effort"))
+    }
+    @Test fun modelsEndpointDerivesFromBaseUrl() {
+        assertEquals("https://api.example.com/v1/models",ApiProtocol.modelsEndpoint("https://api.example.com/v1/"))
+        assertEquals("https://api.example.com/v1/models",ApiProtocol.modelsEndpoint("https://api.example.com/v1/chat/completions"))
+        assertFails { ApiProtocol.modelsEndpoint("http://api.example.com/v1") }
+    }
+    @Test fun modelIdsAreParsedSortedAndDeduplicated() {
+        assertEquals(listOf("deepseek-flash","deepseek-v4-pro"),ApiProtocol.parseModelIds("""{"object":"list","data":[{"id":"deepseek-v4-pro"},{"id":"deepseek-flash"},{"id":"deepseek-flash"}]}"""))
+        assertEquals("模型列表为空",assertFails { ApiProtocol.parseModelIds("""{"data":[]}""") }.message)
+        assertEquals("模型列表格式无法识别",assertFails { ApiProtocol.parseModelIds("<html>") }.message)
+    }
+    @Test fun modelCatalogFetchesWithBearerKey() {
+        okhttp3.mockwebserver.MockWebServer().use { server ->
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody("""{"data":[{"id":"m2"},{"id":"m1"}]}"""))
+            val ids=com.hubra.app.ai.ModelCatalog.fetch(okhttp3.OkHttpClient(),server.url("/v1/models").toString(),"test-key")
+            assertEquals(listOf("m1","m2"),ids)
+            val recorded=server.takeRequest()
+            assertEquals("GET",recorded.method)
+            assertEquals("Bearer test-key",recorded.getHeader("Authorization"))
+        }
+    }
+    @Test fun modelCatalogReportsHttpFailure() {
+        okhttp3.mockwebserver.MockWebServer().use { server ->
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(401).setBody("""{"error":{"message":"bad key"}}"""))
+            val failure=assertFails { com.hubra.app.ai.ModelCatalog.fetch(okhttp3.OkHttpClient(),server.url("/v1/models").toString(),"k") }
+            assertTrue(failure.message.orEmpty().contains("401"))
+        }
     }
     @Test fun rejectsAnActionOutsideTheAllowList() {
         assertFails { ApiProtocol.parseActions("""{"actions":[{"kind":"execute_sql","args":{"sql":"delete from records"}}]}""", "request") }

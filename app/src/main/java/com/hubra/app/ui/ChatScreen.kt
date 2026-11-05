@@ -3,7 +3,9 @@ package com.hubra.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -25,6 +27,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -97,8 +100,11 @@ fun formatConversationForCopy(messages: List<Message>): String = messages
             items(s.messages,key={it.id}) { m ->
                 val chosen=m.id in ChatHistory.selection(s,selected)
                 Column(Modifier.fillMaxWidth(),horizontalAlignment=if(m.role=="user")Alignment.End else Alignment.Start) {
-                    Surface(Modifier.fillMaxWidth(if(m.role=="user").88f else 1f).combinedClickable(onClick={if(selected.isNotEmpty())selected=if(m.id in selected)selected-m.id else selected+m.id},onLongClick={selected=selected+m.id}),
-                        shape=MaterialTheme.shapes.medium,color=if(chosen)MaterialTheme.colorScheme.secondaryContainer else if(m.role=="user")MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface) {
+                    val mine=m.role=="user"
+                    Surface((if(mine)Modifier.widthIn(max=(LocalConfiguration.current.screenWidthDp*.82f).dp) else Modifier.fillMaxWidth()).combinedClickable(onClick={if(selected.isNotEmpty())selected=if(m.id in selected)selected-m.id else selected+m.id},onLongClick={selected=selected+m.id}),
+                        shape=if(mine)RoundedCornerShape(20.dp,6.dp,20.dp,20.dp) else RoundedCornerShape(6.dp,20.dp,20.dp,20.dp),
+                        color=if(chosen)MaterialTheme.colorScheme.secondaryContainer else if(mine)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                        border=if(mine || chosen)null else BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
                         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                             Text(if(m.role=="user")"你"else"拾日",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             m.attachmentIds.forEach { id ->
@@ -115,14 +121,15 @@ fun formatConversationForCopy(messages: List<Message>): String = messages
                 }
             }
         }
-        Surface(tonalElevation=2.dp) {
+        Surface(color=MaterialTheme.colorScheme.surfaceContainerLow) {
             Column(Modifier.fillMaxWidth().imePadding().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 attachmentId?.let { id->s.attachments.find { it.id==id && it.deletedAt==null }?.let { a->Row(verticalAlignment=Alignment.CenterVertically){AsyncImage(model=AttachmentManager(context).file(a),contentDescription="待发送照片",modifier=Modifier.size(56.dp));TextButton(onClick=removeAttachment){Text("移除照片")}} } }
                 Row(verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    IconButton(onClick=pickImage,enabled=!busy){Icon(Icons.Default.AddPhotoAlternate,"添加图片")}
+                    IconButton(onClick=pickImage,enabled=!busy){Icon(Icons.Default.AddPhotoAlternate,"添加图片",tint=MaterialTheme.colorScheme.onSurfaceVariant)}
                     OutlinedTextField(text,{text=it},modifier=Modifier.weight(1f).focusRequester(focus).onPreviewKeyEvent { event ->
                         if(event.type==KeyEventType.KeyDown && event.key==Key.Enter) { submit(); true } else false
-                    }.testTag("chat.input"),placeholder={Text("记一笔，或安排今天…")},singleLine=true,enabled=!busy,shape=MaterialTheme.shapes.large,
+                    }.testTag("chat.input"),placeholder={Text("记一笔，或安排今天…")},singleLine=true,enabled=!busy,shape=RoundedCornerShape(28.dp),
+                        colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surfaceVariant,focusedContainerColor=MaterialTheme.colorScheme.surface,disabledContainerColor=MaterialTheme.colorScheme.surfaceVariant,unfocusedBorderColor=MaterialTheme.colorScheme.surfaceVariant),
                         keyboardOptions=KeyboardOptions(imeAction=ImeAction.Send),keyboardActions=KeyboardActions(onSend={submit()}))
                     FilledIconButton(onClick=::submit,enabled=!busy && (text.isNotBlank() || attachmentId!=null)){if(busy)CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp)else Icon(Icons.AutoMirrored.Filled.Send,"发送")}
                 }

@@ -66,10 +66,10 @@ abstract class HubraWidget(private val kind: WidgetKind) : GlanceAppWidget() {
             val state = context.hubra.repository.state.collectAsState(initial).value
             val prefs = currentState<Preferences>()
             val dark = prefs[themeKey] == "dark"
-            val foreground = if (dark) Color(0xFFF6F4FF) else Color(0xFF232336)
-            val secondary = if (dark) Color(0xFFDBD7EF) else Color(0xFF535266)
-            val accent = if (dark) Color(0xFFD5C5FF) else Color(0xFF6247B3)
-            val background = (if (dark) Color(0xFF232333) else Color(0xFFF7F5FE)).copy(alpha = (prefs[alphaKey] ?: .96f).coerceIn(.65f, 1f))
+            val foreground = if (dark) Color(0xFFEDE0D6) else Color(0xFF231A15)
+            val secondary = if (dark) Color(0xFFD4C3B8) else Color(0xFF6B5D54)
+            val accent = if (dark) Color(0xFFFFB4A5) else Color(0xFFB83A27)
+            val background = (if (dark) Color(0xFF201B17) else Color(0xFFFFFBF6)).copy(alpha = (prefs[alphaKey] ?: .96f).coerceIn(.65f, 1f))
             val today = LocalDate.now(CoreFunctions.zone)
             val size = LocalSize.current
             val plan = WidgetLayoutPolicy.forSize(kind.name, size.width.value, size.height.value)

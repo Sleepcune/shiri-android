@@ -39,6 +39,32 @@ object ApiProtocol {
     fun parseModels(value: String): List<String> = value.split(',', '，', '\n', ';', '；').map { it.trim() }.filter { it.isNotBlank() }.distinct()
 
     fun effectiveTimeoutSeconds(value: Int): Int = value.coerceIn(10, 180)
+    val reasoningLevels = listOf("none", "low", "medium", "high")
+    /** 只发送已知的思考程度；空值或未知值返回 null，表示请求体不带 reasoning_effort。 */
+    fun reasoningEffort(value: String): String? = value.trim().lowercase().takeIf { it in reasoningLevels }
+    /** 服务端以 400 明确拒绝 reasoning 参数时，允许去掉该字段重试一次。 */
+    fun rejectsReasoning(code: Int, body: String): Boolean = code == 400 && body.contains("reasoning", ignoreCase = true)
+    fun modelsEndpoint(base: String): String {
+        val chat = endpoint(base)
+        return chat.removeSuffix("/chat/completions") + "/models"
+    }
+    fun parseModelIds(body: String): List<String> {
+        val root = runCatching { HubraJson.json.parseToJsonElement(body) }.getOrNull() ?: error("模型列表格式无法识别")
+        val items = when (root) {
+            is JsonObject -> root["data"] as? JsonArray ?: root["models"] as? JsonArray
+            is JsonArray -> root
+            else -> null
+        } ?: error("模型列表格式无法识别")
+        val ids = items.mapNotNull { item ->
+            when (item) {
+                is JsonObject -> ((item["id"] ?: item["name"]) as? JsonPrimitive)?.contentOrNull
+                is JsonPrimitive -> item.contentOrNull
+                else -> null
+            }?.trim()?.takeIf { it.isNotBlank() }
+        }.distinct().sorted()
+        require(ids.isNotEmpty()) { "模型列表为空" }
+        return ids
+    }
 
     fun endpoint(base: String): String {
         val uri=URI(base.trim()); require(uri.scheme=="https" && !uri.host.isNullOrBlank() && uri.userInfo==null && uri.query==null && uri.fragment==null) { "API 地址必须是有效 HTTPS 地址" }

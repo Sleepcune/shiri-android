@@ -1,4 +1,6 @@
 <resources>
     <string name="app_name">拾日</string>
-    <color name="shiri_icon_background">#EEEAFE</color>
+    <color name="shiri_icon_background">#F4ECDD</color>
+    <!-- 与 ShiriTheme 浅色 background 一致，避免启动时冷灰色闪一下。 -->
+    <color name="shiri_paper">#F7F2EA</color>
 </resources>

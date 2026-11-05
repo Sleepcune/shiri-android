@@ -37,7 +37,9 @@ object HubraJson { val json = Json { ignoreUnknownKeys = true; encodeDefaults = 
 @Serializable data class AccountRule(val id: String, val keyword: String, val accountId: String, val version: Long = 1, val deleted: Boolean = false)
 @Serializable data class ApiProfile(val id: String, val name: String, val baseUrl: String, val textModel: String = "", val imageModel: String = "", val timeoutSeconds: Int = 60,
     val textModels: List<String> = emptyList(), val imageModels: List<String> = emptyList(), val streaming: Boolean = false,
-    val supportsImages: Boolean = false, val supportsTools: Boolean = false, val supportsJson: Boolean = false, val testedAt: String? = null)
+    val supportsImages: Boolean = false, val supportsTools: Boolean = false, val supportsJson: Boolean = false, val testedAt: String? = null,
+    /** OpenAI 兼容 `reasoning_effort`：空 = 不发送（跟随服务端默认），none/low/medium/high = 发送该值。 */
+    val reasoningEffort: String = "")
 @Serializable data class HealthProfile(val highUricAcid: Boolean = true, val lowBmi: Boolean = true, val heightCm: String = "", val weightKg: String = "", val uricAcid: String = "", val testDate: String = "", val restrictions: String = "", val doctorAdvice: String = "")
 @Serializable data class TimetableAppearance(val fontSizeSp: Int = 12, val rowHeightDp: Int = 64, val cornerRadiusDp: Int = 8,
     val opacity: Float = .85f, val showWeekends: Boolean = true, val showTeacher: Boolean = false, val showTimes: Boolean = true,

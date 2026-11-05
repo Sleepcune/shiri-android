@@ -19,7 +19,7 @@ import kotlinx.serialization.json.*
     val repository=context.hubra.repository
     var status by rememberSaveable{mutableStateOf("点击检查查看权限与下次提醒")}
     var appearanceOpen by remember{mutableStateOf(false)}
-    val version=remember(context){runCatching{context.packageManager.getPackageInfo(context.packageName,0).versionName}.getOrNull()?:"0.4.2"}
+    val version=remember(context){runCatching{context.packageManager.getPackageInfo(context.packageName,0).versionName}.getOrNull()?:"0.4.3"}
     val titles=mapOf("ai" to "AI 与记账规则","appearance" to "外观","timetable" to "学期与课表","reminders" to "通知与提醒","media" to "照片与清理","health" to "健康资料","widgets" to "桌面组件","backup" to "备份与导出","logs" to "运行日志","about" to "关于拾日")
     if(subsection=="logs") LogsScreen() else Page {
         if(subsection=="index") {
@@ -36,7 +36,7 @@ import kotlinx.serialization.json.*
                 "ai" -> {
                     Section("AI 服务","密钥加密保存在此手机；请求失败会按配置列表顺序切换到下一个，并跳过未填写密钥的配置。") {
                         if(s.profiles.isEmpty())Text("尚未配置 API。点击“＋ API 配置”后，Base URL 和模型会以浅色提示显示，可直接输入。")
-                        s.profiles.forEach{p->Text(p.name,style=MaterialTheme.typography.titleSmall);Text("${p.baseUrl}\n文本 ${listOf(p.textModel).plus(p.textModels).filter{it.isNotBlank()}.joinToString(" → ")} · 图片 ${listOf(p.imageModel).plus(p.imageModels).filter{it.isNotBlank()}.joinToString(" → ")}",style=MaterialTheme.typography.bodySmall);Text(if(p.testedAt==null)"尚未检测能力" else "图片 ${if(p.supportsImages)"支持" else "未通过"} · 工具 ${if(p.supportsTools)"支持" else "未通过"} · JSON ${if(p.supportsJson)"支持" else "未通过"}",style=MaterialTheme.typography.labelSmall);ActionRow("编辑" to {edit(profileEditor(context,p))},"检测连接" to {run{val tested=ApiClient(context).probe(p);repository.update{it.copy(profiles=it.profiles.map{old->if(old.id==tested.id)tested else old})};"能力检测完成"}});HorizontalDivider()}
+                        s.profiles.forEach{p->Text(p.name,style=MaterialTheme.typography.titleSmall);Text("${p.baseUrl}\n文本 ${listOf(p.textModel).plus(p.textModels).filter{it.isNotBlank()}.joinToString(" → ")} · 图片 ${listOf(p.imageModel).plus(p.imageModels).filter{it.isNotBlank()}.joinToString(" → ")} · 思考 ${reasoningOptions.firstOrNull{it.first==p.reasoningEffort}?.second ?: "跟随服务端默认"}",style=MaterialTheme.typography.bodySmall);Text(if(p.testedAt==null)"尚未检测能力" else "图片 ${if(p.supportsImages)"支持" else "未通过"} · 工具 ${if(p.supportsTools)"支持" else "未通过"} · JSON ${if(p.supportsJson)"支持" else "未通过"}",style=MaterialTheme.typography.labelSmall);ActionRow("编辑" to {edit(profileEditor(context,p))},"检测连接" to {run{val tested=ApiClient(context).probe(p);repository.update{it.copy(profiles=it.profiles.map{old->if(old.id==tested.id)tested else old})};"能力检测完成"}});HorizontalDivider()}
                         TextButton(onClick={edit(profileEditor(context))}){Text("＋ API 配置")}
                         TextButton(onClick={edit(Editor("默认 AI 服务",listOf(Input("chat","统一对话",s.settings.activeProfileId,options=s.profiles.map{it.id to it.name}),Input("image","图片 / 课表",s.settings.imageProfileId,options=s.profiles.map{it.id to it.name}),Input("report","饮食 / 日报",s.settings.reportProfileId,options=s.profiles.map{it.id to it.name})),save={v->execute(operation("settings.update",values=args("activeProfileId" to v.text("chat"),"imageProfileId" to v.text("image"),"reportProfileId" to v.text("report"))))}))}){Text("选择默认服务")}
                         TextButton(onClick = {
@@ -74,25 +74,27 @@ import kotlinx.serialization.json.*
     if(appearanceOpen)TimetableAppearanceSheet(s,execute,run,pickBackground){appearanceOpen=false}
 }
 @Composable private fun SettingsLink(title:String,detail:String,onClick:()->Unit) {TextButton(onClick=onClick,modifier=Modifier.fillMaxWidth()){Column(Modifier.weight(1f)){Text(title,style=MaterialTheme.typography.titleSmall);Text(detail,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)};Text("›")}}
+private val reasoningOptions=listOf("" to "跟随服务端默认","none" to "关闭思考（最快）","low" to "低","medium" to "中","high" to "高（最慢）")
 private fun profileEditor(context:android.content.Context,p:ApiProfile?=null):Editor {
     val title=if(p==null)"新增 API 配置" else "编辑 API 配置"
     val inputs=listOf(
         Input("name","配置名称",p?.name.orEmpty(),required=true,placeholder="例如：工作 API"),
         Input("url","Base URL",p?.baseUrl.orEmpty(),required=true,placeholder="例如：https://api.example.com/v1"),
         Input("key","API Key（留空保留现有）",type="secret"),
-        Input("text","文本模型（主模型）",p?.textModel.orEmpty(),required=true,placeholder="例如：gpt-4o-mini"),
-        Input("textModels","文本备用模型（逗号或换行分隔，可空）",p?.textModels?.joinToString("\n").orEmpty(),type="multiline",placeholder="例如：gpt-4.1-mini\ngpt-4o-mini"),
-        Input("image","图片模型（主模型）",p?.imageModel.orEmpty(),required=true,placeholder="例如：gpt-4o-mini"),
-        Input("imageModels","图片备用模型（逗号或换行分隔，可空）",p?.imageModels?.joinToString("\n").orEmpty(),type="multiline",placeholder="例如：gpt-4o-mini"),
+        Input("text","文本模型（主模型）",p?.textModel.orEmpty(),required=true,placeholder="例如：gpt-4o-mini",suggest=true),
+        Input("textModels","文本备用模型（逗号或换行分隔，可空）",p?.textModels?.joinToString("\n").orEmpty(),type="multiline",placeholder="例如：gpt-4.1-mini\ngpt-4o-mini",suggest=true),
+        Input("image","图片模型（主模型）",p?.imageModel.orEmpty(),required=true,placeholder="例如：gpt-4o-mini",suggest=true),
+        Input("imageModels","图片备用模型（逗号或换行分隔，可空）",p?.imageModels?.joinToString("\n").orEmpty(),type="multiline",placeholder="例如：gpt-4o-mini",suggest=true),
+        Input("reasoning","思考程度",p?.reasoningEffort.orEmpty(),options=reasoningOptions),
         Input("timeout","超时秒数",(p?.timeoutSeconds?:60).toString(),required=true),
         Input("streaming","流式输出",(p?.streaming?:false).toString(),type="bool")
     )
-    return Editor(title,inputs,help="Base URL 和模型没有预填值，浅色提示文字可以直接覆盖输入。请求失败时会按配置列表顺序切换到下一个配置，并在同一配置内依次尝试备用模型。能力检测需先保存密钥。",save={v->
+    return Editor(title,inputs,fetchOptions={v->ApiClient(context).listModels(v.text("url"),v.text("key"),p?.id)},help="填好地址和密钥后可直接获取模型列表。思考程度越低，回复越快。",save={v->
         val url=v.text("url").trimEnd('/');ApiProtocol.endpoint(url)
         val timeout=v.text("timeout").toInt();require(timeout in 5..300){"超时范围为 5–300 秒"}
         val textModels=ApiProtocol.parseModels(v.text("textModels"));val imageModels=ApiProtocol.parseModels(v.text("imageModels"))
         val keyChanged=v.text("key").isNotBlank();val capabilities=ApiProtocol.capabilitiesFor(p,url,v.text("text"),v.text("image"),keyChanged,textModels,imageModels)
-        val profile=ApiProfile(id=p?.id?:uid(),name=v.text("name"),baseUrl=url,textModel=v.text("text"),imageModel=v.text("image"),textModels=textModels,imageModels=imageModels,timeoutSeconds=timeout,streaming=v.text("streaming").toBoolean(),supportsImages=capabilities?.supportsImages?:false,supportsTools=capabilities?.supportsTools?:false,supportsJson=capabilities?.supportsJson?:false,testedAt=capabilities?.testedAt)
+        val profile=ApiProfile(id=p?.id?:uid(),name=v.text("name"),baseUrl=url,textModel=v.text("text"),imageModel=v.text("image"),textModels=textModels,imageModels=imageModels,timeoutSeconds=timeout,streaming=v.text("streaming").toBoolean(),reasoningEffort=ApiProtocol.reasoningEffort(v.text("reasoning")).orEmpty(),supportsImages=capabilities?.supportsImages?:false,supportsTools=capabilities?.supportsTools?:false,supportsJson=capabilities?.supportsJson?:false,testedAt=capabilities?.testedAt)
         if(v.text("key").isNotBlank())context.hubra.secrets.put(profile.id,v.text("key"))
         context.hubra.repository.update{s->s.copy(profiles=if(p==null)s.profiles+profile else s.profiles.map{if(it.id==p.id)profile else it})};"API 配置已保存"
     },remove=p?.let{{val s=context.hubra.repository.snapshot();require(s.profiles.size>1){"请保留至少一个 API 配置"};val fallback=s.profiles.first{it.id!=p.id}.id;context.hubra.repository.update{current->current.copy(profiles=current.profiles.filter{it.id!=p.id},settings=current.settings.copy(activeProfileId=if(current.settings.activeProfileId==p.id)fallback else current.settings.activeProfileId,imageProfileId=if(current.settings.imageProfileId==p.id)fallback else current.settings.imageProfileId,reportProfileId=if(current.settings.reportProfileId==p.id)fallback else current.settings.reportProfileId))};context.hubra.secrets.put(p.id,"");"配置已删除"}})

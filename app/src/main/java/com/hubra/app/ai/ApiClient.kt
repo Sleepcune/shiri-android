@@ -33,14 +33,16 @@ class ApiClient(private val context: Context) {
             } }
         };put("required",JsonArray(listOf(JsonPrimitive("reply"),JsonPrimitive("actions"))))
     }
-    suspend fun request(profile: ApiProfile, system: String, user: String, attachmentId: String?=null, useTools: Boolean=false, jsonMode: Boolean=false, probeImage: Boolean=false, modelOverride: String?=null): ApiReply = withContext(Dispatchers.IO) {
+    suspend fun request(profile: ApiProfile, system: String, user: String, attachmentId: String?=null, useTools: Boolean=false, jsonMode: Boolean=false, probeImage: Boolean=false, modelOverride: String?=null, sendReasoning: Boolean=true): ApiReply = withContext(Dispatchers.IO) {
         val secret=context.hubra.secrets.get(profile.id) ?: error("请先在设置中填写 ${profile.name} 的 API Key")
+        val effort=if(sendReasoning)ApiProtocol.reasoningEffort(profile.reasoningEffort) else null
         val image = if(probeImage) "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6WQAAAABJRU5ErkJggg==" else attachmentId?.let { id ->
             val a=context.hubra.repository.snapshot().attachments.firstOrNull { it.id==id } ?: error("图片不存在")
             Base64.encodeToString(AttachmentManager(context).file(a).readBytes(),Base64.NO_WRAP)
         }
         val payload=buildJsonObject {
             put("model",modelOverride ?: if(image!=null)profile.imageModel else profile.textModel);put("stream",profile.streaming)
+            effort?.let { put("reasoning_effort",it) }
             put("messages",buildJsonArray {
                 add(buildJsonObject { put("role","system");put("content",system) })
                 add(buildJsonObject { put("role","user"); if(image==null)put("content",user) else put("content",buildJsonArray {
@@ -57,10 +59,11 @@ class ApiClient(private val context: Context) {
         val request=Request.Builder().url(ApiProtocol.endpoint(profile.baseUrl)).header("Authorization","Bearer $secret").post(payloadText.toRequestBody("application/json; charset=utf-8".toMediaType())).build()
         val started=System.nanoTime()
         val requestModel=modelOverride ?: if(attachmentId != null || probeImage)profile.imageModel else profile.textModel
-        logs.record("INFO","API","开始 ${profile.name} / $requestModel · 输入${payloadText.length}字符 · stream=${profile.streaming} tools=$useTools json=$jsonMode")
+        logs.record("INFO","API","开始 ${profile.name} / $requestModel · 输入${payloadText.length}字符 · 思考=${effort ?: "服务端默认"} · stream=${profile.streaming} tools=$useTools json=$jsonMode")
         try { CancellableHttp.read(client.newCall(request)) { response ->
             if(!response.isSuccessful) {
                 val body=response.body?.string().orEmpty()
+                if(effort!=null && ApiProtocol.rejectsReasoning(response.code,body)) throw ReasoningRejected(ApiProtocol.httpError(response.code,body))
                 error(when(response.code){401,403->"API 密钥无效或无权限：${ApiProtocol.httpError(response.code,body).substringAfter("：","")}";429->"API 调用频率或额度受限，请稍后重试";else->ApiProtocol.httpError(response.code,body)})
             }
             val body=response.body ?: error("API 返回空响应")
@@ -85,11 +88,27 @@ class ApiClient(private val context: Context) {
                 ApiReply(message["content"]?.jsonPrimitive?.contentOrNull.orEmpty(),message["tool_calls"]?.jsonArray?.firstOrNull()?.jsonObject?.get("function")?.jsonObject?.get("arguments")?.jsonPrimitive?.contentOrNull)
             }
         }.also { reply -> logs.record("INFO","API","完成 ${profile.name} / $requestModel · ${((System.nanoTime()-started)/1_000_000)}ms · 输出${reply.text.length + (reply.toolArguments?.length ?: 0)}字符") }
+        } catch(e:ReasoningRejected) {
+            logs.record("WARN","API","${profile.name} / $requestModel 不接受思考程度参数（${e.message}），已去掉该参数重试")
+            return@withContext request(profile,system,user,attachmentId,useTools,jsonMode,probeImage,modelOverride,sendReasoning=false)
         } catch(e:Exception) {
             logs.record("WARN","API","耗时 ${profile.name} / $requestModel · ${((System.nanoTime()-started)/1_000_000)}ms · ${e.message ?: "请求失败"}")
             throw e
         }
     }
+
+    /** 读取模型列表。key 为空时使用该配置已保存的密钥。 */
+    suspend fun listModels(baseUrl: String, key: String, profileId: String?): List<String> = withContext(Dispatchers.IO) {
+        val secret=key.trim().ifBlank { profileId?.let { context.hubra.secrets.get(it) }.orEmpty() }
+        val client=baseHttpClient.newBuilder().callTimeout(20,TimeUnit.SECONDS).build()
+        val started=System.nanoTime()
+        runCatching { ModelCatalog.fetch(client,ApiProtocol.modelsEndpoint(baseUrl),secret) }
+            .onSuccess { logs.record("INFO","API","获取模型列表 ${it.size} 个 · ${((System.nanoTime()-started)/1_000_000)}ms") }
+            .onFailure { logs.record("WARN","API","获取模型列表失败：${it.message}") }
+            .getOrThrow()
+    }
+
+    private class ReasoningRejected(message: String) : Exception(message)
 
     suspend fun requestWithFallback(profiles: List<ApiProfile>, preferredId: String, system: String, user: String,
         attachmentId: String? = null, useTools: Boolean = false, jsonMode: Boolean = false, probeImage: Boolean = false): ApiAttempt {

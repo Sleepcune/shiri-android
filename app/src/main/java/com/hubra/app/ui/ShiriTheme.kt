@@ -12,16 +12,28 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import android.app.Activity
 
+/** 拾日配色：暖纸色底 + 朱红主色（与印章图标一致），墨绿作辅助色；深色模式为暖墨底。 */
 @Composable fun ShiriTheme(mode: String, content: @Composable () -> Unit) {
     val dark = mode == "dark" || (mode == "system" && isSystemInDarkTheme())
     val palette = if (dark) darkColorScheme(
-        primary=Color(0xFFC6BFFF), onPrimary=Color(0xFF30236C), primaryContainer=Color(0xFF463583), onPrimaryContainer=Color(0xFFE8DEFF),
-        secondary=Color(0xFFBDC5EB), secondaryContainer=Color(0xFF3B4263), background=Color(0xFF13131C), surface=Color(0xFF1B1B27),
-        surfaceVariant=Color(0xFF313140), onSurface=Color(0xFFE8E5F2), onSurfaceVariant=Color(0xFFC4C0D2), outline=Color(0xFF8E899D)
+        primary=Color(0xFFFFB4A5), onPrimary=Color(0xFF5F1508), primaryContainer=Color(0xFF7E2B1C), onPrimaryContainer=Color(0xFFFFDAD3),
+        secondary=Color(0xFFE2BFB6), onSecondary=Color(0xFF422B25), secondaryContainer=Color(0xFF5B413A), onSecondaryContainer=Color(0xFFFFDAD3),
+        tertiary=Color(0xFF9FD0BF), tertiaryContainer=Color(0xFF1F4E41), error=Color(0xFFFFB2C0), onError=Color(0xFF660025),
+        background=Color(0xFF17130F), onBackground=Color(0xFFEDE0D6), surface=Color(0xFF201B17), onSurface=Color(0xFFEDE0D6),
+        surfaceVariant=Color(0xFF3A322C), onSurfaceVariant=Color(0xFFD4C3B8), outline=Color(0xFF9C8E84), outlineVariant=Color(0xFF51453E),
+        // 不显式给出时 Material3 会回退到默认紫色（导航栏、菜单、对话框都用这些层级）。
+        surfaceTint=Color(0xFF201B17), surfaceDim=Color(0xFF17130F), surfaceBright=Color(0xFF3F3833),
+        surfaceContainerLowest=Color(0xFF120E0B), surfaceContainerLow=Color(0xFF201B17), surfaceContainer=Color(0xFF241F1B),
+        surfaceContainerHigh=Color(0xFF2F2925), surfaceContainerHighest=Color(0xFF3A3430)
     ) else lightColorScheme(
-        primary=Color(0xFF6559CF), onPrimary=Color.White, primaryContainer=Color(0xFFE8E3FF), onPrimaryContainer=Color(0xFF261957),
-        secondary=Color(0xFF586793), secondaryContainer=Color(0xFFE1E7FC), background=Color(0xFFF6F7FC), surface=Color(0xFFFEFBFF),
-        surfaceVariant=Color(0xFFEEECF7), onSurface=Color(0xFF242330), onSurfaceVariant=Color(0xFF666174), outline=Color(0xFF908B9D)
+        primary=Color(0xFFB83A27), onPrimary=Color.White, primaryContainer=Color(0xFFFBDDD4), onPrimaryContainer=Color(0xFF3F0A02),
+        secondary=Color(0xFF77574E), onSecondary=Color.White, secondaryContainer=Color(0xFFF1E3D9), onSecondaryContainer=Color(0xFF2C1610),
+        tertiary=Color(0xFF3D6B5E), tertiaryContainer=Color(0xFFC6EADB), error=Color(0xFFA3123E), onError=Color.White,
+        background=Color(0xFFF7F2EA), onBackground=Color(0xFF231A15), surface=Color(0xFFFFFBF6), onSurface=Color(0xFF231A15),
+        surfaceVariant=Color(0xFFEFE6DC), onSurfaceVariant=Color(0xFF6B5D54), outline=Color(0xFF9A8B80), outlineVariant=Color(0xFFE2D6CB),
+        surfaceTint=Color(0xFFFFFBF6), surfaceDim=Color(0xFFE6DDD3), surfaceBright=Color(0xFFFFFBF6),
+        surfaceContainerLowest=Color(0xFFFFFFFF), surfaceContainerLow=Color(0xFFFBF6EF), surfaceContainer=Color(0xFFF5EEE5),
+        surfaceContainerHigh=Color(0xFFEFE7DD), surfaceContainerHighest=Color(0xFFE9E1D7)
     )
     val view=LocalView.current
     if(!view.isInEditMode)SideEffect {
