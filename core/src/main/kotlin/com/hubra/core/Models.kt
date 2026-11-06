@@ -41,7 +41,7 @@ object HubraJson { val json = Json { ignoreUnknownKeys = true; encodeDefaults = 
     /** OpenAI 兼容 `reasoning_effort`：空 = 不发送（跟随服务端默认），none/low/medium/high = 发送该值。 */
     val reasoningEffort: String = "")
 @Serializable data class HealthProfile(val highUricAcid: Boolean = true, val lowBmi: Boolean = true, val heightCm: String = "", val weightKg: String = "", val uricAcid: String = "", val testDate: String = "", val restrictions: String = "", val doctorAdvice: String = "")
-@Serializable data class TimetableAppearance(val fontSizeSp: Int = 12, val rowHeightDp: Int = 64, val cornerRadiusDp: Int = 8,
+@Serializable data class TimetableAppearance(val fontSizeSp: Int = 11, val rowHeightDp: Int = 52, val cornerRadiusDp: Int = 4,
     val opacity: Float = .85f, val showWeekends: Boolean = true, val showTeacher: Boolean = false, val showTimes: Boolean = true,
     val backgroundColor: String = "#F5F1E8", val backgroundAttachmentId: String? = null)
 @Serializable data class Settings(val semesterStart: String = "2026-08-24", val semesterWeeks: Int = 20, val periods: List<Period> = emptyList(), val timezone: String = "Asia/Shanghai",

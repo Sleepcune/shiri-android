@@ -13,6 +13,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,6 +27,8 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -117,14 +123,24 @@ fun taskCourseLabel(s:AppState,t:Task):String? {
     val days=if(appearance.showWeekends)7 else 5
     val monday=LocalDate.parse(s.settings.semesterStart).plusWeeks(pager.currentPage.toLong())
     Column(Modifier.fillMaxSize()){
-        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
-            Column(Modifier.weight(1f).clickable{more=true}){Text(activeSemesterName(s),style=MaterialTheme.typography.titleMedium);Text("第 ${pager.currentPage+1} 周 · ${monday.monthValue}/${monday.dayOfMonth}",style=MaterialTheme.typography.bodySmall)}
-            IconButton(onClick={edit(courseEditor(execute,semesterId=s.settings.activeSemesterId))}){Icon(Icons.Default.Add,"新增课程")}
-            IconButton(onClick={more=true}){Icon(Icons.Default.MoreVert,"课表菜单")}
+        val currentWeek=CoreFunctions.weekNumber(s.settings,today())
+        val (title,subtitle)=TimetableStyle.header(monday,pager.currentPage+1,today())
+        Row(Modifier.fillMaxWidth().padding(start=16.dp,end=4.dp,top=4.dp,bottom=2.dp),verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.weight(1f).clickable(onClickLabel="选择周次"){weeks=true}){
+                Text(title,fontSize=22.sp,lineHeight=26.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif,color=MaterialTheme.colorScheme.onSurface)
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text("$subtitle ▾",fontSize=13.sp,fontWeight=FontWeight.Medium,fontFamily=FontFamily.SansSerif,color=MaterialTheme.colorScheme.onSurface)
+                    Text("  ${activeSemesterName(s)}",fontSize=12.sp,fontFamily=FontFamily.SansSerif,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)
+                }
+            }
+            if(currentWeek==null || currentWeek!=pager.currentPage+1)TextButton(onClick={scope.launch{pager.animateScrollToPage(initial-1)}}){Text("回到本周")}
+            IconButton(onClick={scope.launch{pager.animateScrollToPage((pager.currentPage-1).coerceAtLeast(0))}},enabled=pager.currentPage>0){Icon(Icons.Outlined.ChevronLeft,"上一周",Modifier.size(22.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)}
+            IconButton(onClick={scope.launch{pager.animateScrollToPage((pager.currentPage+1).coerceAtMost(s.settings.semesterWeeks-1))}},enabled=pager.currentPage<s.settings.semesterWeeks-1){Icon(Icons.Outlined.ChevronRight,"下一周",Modifier.size(22.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)}
+            IconButton(onClick={edit(courseEditor(execute,semesterId=s.settings.activeSemesterId))}){Icon(Icons.Outlined.Add,"新增课程",Modifier.size(22.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)}
+            IconButton(onClick={more=true}){Icon(Icons.Outlined.MoreVert,"课表菜单",Modifier.size(22.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)}
         }
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){TextButton(onClick={scope.launch{pager.animateScrollToPage((pager.currentPage-1).coerceAtLeast(0))}}){Text("‹")};TextButton(onClick={weeks=true}){Text("第 ${pager.currentPage+1} 周 ▾")};TextButton(onClick={scope.launch{pager.animateScrollToPage(initial-1)}}){Text("回到本周")};TextButton(onClick={scope.launch{pager.animateScrollToPage((pager.currentPage+1).coerceAtMost(s.settings.semesterWeeks-1))}}){Text("›")}}
         if(management.isBlank()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal=6.dp)){Spacer(Modifier.width(if(appearance.showTimes)44.dp else 26.dp));repeat(days){day->val d=monday.plusDays(day.toLong());Column(Modifier.weight(1f).background(if(d==today())MaterialTheme.colorScheme.primaryContainer else Color.Transparent).padding(vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally){Text("一二三四五六日"[day].toString(),style=MaterialTheme.typography.labelMedium);Text("${d.monthValue}/${d.dayOfMonth}",style=MaterialTheme.typography.labelSmall)}}}
+            TimetableWeekdayRow(monday,days,appearance,today())
             HorizontalPager(pager,Modifier.weight(1f),key={"${s.settings.activeSemesterId}:$it"}){page->TimetableBody(s,LocalDate.parse(s.settings.semesterStart).plusWeeks(page.toLong()),appearance){date,ids->selectedDate=date;selectedIds=ids}}
         } else {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(management,Modifier.padding(12.dp),style=MaterialTheme.typography.titleLarge);TextButton(onClick={management=""}){Text("返回课表")}}
@@ -164,33 +180,26 @@ fun taskCourseLabel(s:AppState,t:Task):String? {
     val context=LocalContext.current
     val rowHeight=a.rowHeightDp.toFloat().dp
     val days=if(a.showWeekends)7 else 5
-    val background=runCatching{Color(android.graphics.Color.parseColor(a.backgroundColor))}.getOrDefault(MaterialTheme.colorScheme.surface)
-    val gridForeground=if(background.luminance()>.4f)Color(0xFF172035)else Color(0xFFF9FAFF)
+    val themeBackground=MaterialTheme.colorScheme.background
+    val background=TimetableStyle.background(a.backgroundColor,themeBackground)
     val attachment=a.backgroundAttachmentId?.let{id->s.attachments.find{it.id==id && it.deletedAt==null && !it.deletionPending}}
+    // 节次栏文字：跟随主题；自定义背景色或背景图时按背景亮度取墨色/纸色。
+    val gutterColor=if(background==themeBackground && attachment==null)MaterialTheme.colorScheme.onSurfaceVariant else if(background.luminance()>.4f)Color(0xFF3A3836) else Color(0xFFE8E5DF)
     Box(Modifier.fillMaxSize().background(background)) {
         if(attachment!=null)AsyncImage(model=AttachmentManager(context).file(attachment),contentDescription="课表背景",modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Crop,alpha=.35f)
-        Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=6.dp)) {
-            Column(Modifier.width(if(a.showTimes)44.dp else 26.dp)){s.settings.periods.forEach{p->Column(Modifier.height(rowHeight).padding(vertical=4.dp)){Text(p.number.toString(),fontSize=12.sp,color=gridForeground);if(a.showTimes)Text("${p.start}\n${p.end}",fontSize=9.sp,color=gridForeground)}}}
+        Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start=4.dp,end=4.dp,bottom=12.dp)) {
+            TimetablePeriodColumn(s.settings.periods,a,rowHeight,gutterColor)
             repeat(days){day->val date=monday.plusDays(day.toLong());val items=CoreFunctions.occurrences(s,date)
-                Box(Modifier.weight(1f).height(rowHeight*s.settings.periods.size)) {
-                    Column{repeat(s.settings.periods.size){Box(Modifier.fillMaxWidth().height(rowHeight)){HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.35f))}}}
+                Box(Modifier.weight(1f).height(rowHeight*s.settings.periods.size).background(if(date==today())MaterialTheme.colorScheme.onSurface.copy(alpha=.04f) else Color.Transparent,RoundedCornerShape(4.dp))) {
                     conflictGroups(items).forEach{group->val o=group.first();val start=group.minOf{it.startPeriod};val end=group.maxOf{it.endPeriod};val index=s.settings.periods.indexOfFirst{it.number==start};val endIndex=s.settings.periods.indexOfFirst{it.number==end};if(index>=0 && endIndex>=index){
-                        val tint=runCatching{Color(android.graphics.Color.parseColor(o.color))}.getOrDefault(MaterialTheme.colorScheme.primaryContainer)
-                        val textColor=if(tint.copy(alpha=a.opacity).compositeOver(background).luminance()>.4f)Color(0xFF172035)else Color(0xFFF9FAFF)
-                        Column(Modifier.offset(y=rowHeight*index).fillMaxWidth().height(rowHeight*(endIndex-index+1)).padding(1.dp).background(tint.copy(alpha=a.opacity.toFloat()),RoundedCornerShape(a.cornerRadiusDp.toFloat().dp)).clickable{select(date,group.map{it.id})}.padding(3.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                            if(group.size>1)Text("重叠 ${group.size}",fontSize=9.sp,color=MaterialTheme.colorScheme.error)
-                            Text(courseShortName(o.name),fontSize=a.fontSizeSp.toFloat().sp,lineHeight=(a.fontSizeSp+2).sp,color=textColor,maxLines=4)
-                            Text(o.room.replace("南雍-西","西").replace("苏教",""),fontSize=(a.fontSizeSp.toFloat()-2).coerceAtLeast(9f).sp,lineHeight=a.fontSizeSp.sp,color=textColor,maxLines=3)
-                            if(a.showTeacher)Text(o.teacher,fontSize=9.sp,lineHeight=11.sp,color=textColor,maxLines=2)
-                            if(o.pending)Text("待补",fontSize=9.sp,color=textColor)
-                        }
+                        val tint=TimetableStyle.parseHex(o.color)?:MaterialTheme.colorScheme.primary
+                        CourseBlock(o,tint,background,a,Modifier.offset(y=rowHeight*index).fillMaxWidth().height(rowHeight*(endIndex-index+1)).padding(1.dp).clickable{select(date,group.map{it.id})},overlap=group.size)
                     }}
                 }
             }
         }
     }
 }
-private fun courseShortName(name:String):String=when(name){"中国式现代化的理论与实践"->"中国式现代化";"生成式人工智能高级应用"->"生成式AI";"矩阵论基础"->"矩阵论";"现代控制理论"->"现代控制";"控制系统建模"->"系统建模";else->name.take(8)}
 
 /** A transitive overlap remains one full-width card; its details expose every conflicting course. */
 internal fun conflictGroups(items:List<CourseOccurrence>):List<List<CourseOccurrence>> {
