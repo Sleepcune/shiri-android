@@ -17,6 +17,13 @@ class HubraApplication : Application() {
     @OptIn(FlowPreview::class)
     override fun onCreate() {
         super.onCreate()
+        // Glance 不提供 Compose UI LocalConfiguration；系统字体变化后重新计算 dp 行框。
+        androidx.core.content.ContextCompat.registerReceiver(this, object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: android.content.Intent) {
+                if (intent.action == android.content.Intent.ACTION_CONFIGURATION_CHANGED) changes.tryEmit(Unit)
+            }
+        }, android.content.IntentFilter(android.content.Intent.ACTION_CONFIGURATION_CHANGED),
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         repository.onChanged = { changes.tryEmit(Unit); Unit }
         scope.launch { changes.debounce(350).collect { runCatching { SystemCoordinator(this@HubraApplication).refresh() }.onFailure { recordReminderFailure("数据更新后重排",it) } } }
         scope.launch { runCatching { repository.initialize();SystemCoordinator(this@HubraApplication).refresh() }.onFailure { recordReminderFailure("启动时重排",it) } }

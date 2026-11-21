@@ -13,8 +13,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
-/** 桌面组件用的四种颜色，从同一套配色派生。 */
-data class WidgetColors(val foreground: Color, val secondary: Color, val accent: Color, val background: Color)
+/** 桌面组件使用的主题文本色、强调色、底色与卡片容器色。 */
+data class WidgetColors(val foreground: Color, val secondary: Color, val accent: Color, val background: Color, val container: Color)
 
 /**
  * 素日配色方案。每套都显式给出 surfaceContainer* 与 surfaceTint：
@@ -31,7 +31,7 @@ object SuriPalettes {
         else -> if (dark) inkDark else inkLight
     }
 
-    fun widget(id: String, dark: Boolean): WidgetColors = scheme(id, dark).let { WidgetColors(it.onSurface, it.onSurfaceVariant, it.primary, it.surface) }
+    fun widget(id: String, dark: Boolean): WidgetColors = scheme(id, dark).let { WidgetColors(it.onSurface, it.onSurfaceVariant, it.primary, it.surface, it.surfaceContainer) }
 
     // 水墨：宣纸底、浓墨主色，近乎无彩；朱红只留给印章（tertiary）与错误。
     private val inkLight = lightColorScheme(

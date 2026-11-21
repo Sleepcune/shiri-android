@@ -44,5 +44,6 @@ class SuriPaletteTest {
         assertEquals(SuriPalettes.scheme("ink", false).primary, ink.accent)
         assertNotEquals(ink.accent, SuriPalettes.widget("celadon", dark = false).accent)
         assertEquals(SuriPalettes.scheme("cinnabar", true).surface, SuriPalettes.widget("cinnabar", dark = true).background)
+        assertEquals(SuriPalettes.scheme("celadon", false).surfaceContainer, SuriPalettes.widget("celadon", dark = false).container)
     }
 }

@@ -44,7 +44,8 @@ class WidgetConfigActivity : ComponentActivity() {
                     ready = true
                 }
                 Surface(Modifier.fillMaxSize()) {
-                    Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+                        .verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("素日 · 桌面组件", style = MaterialTheme.typography.headlineMedium)
                         Text("每个组件可以分别设置，修改只影响当前组件。")
                         Row { Switch(mask, { mask = it }); Text("隐藏金额", Modifier.padding(12.dp)) }

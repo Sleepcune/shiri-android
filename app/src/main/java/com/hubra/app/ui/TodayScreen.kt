@@ -3,6 +3,12 @@ package com.hubra.app.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -30,6 +36,18 @@ import java.time.LocalDate
             if(next==null)Empty("接下来没有已知课程")else {Text(next.name,style=MaterialTheme.typography.titleLarge);Text("${next.start}–${next.end} · ${next.room}");if(next.pending)Text("此课程完整周次待补全",color=MaterialTheme.colorScheme.error)}
             ActionRow("查看课表" to {navigate("timetable")},"统一对话" to {navigate("chat")})
         }
+        Section("今日与明日课程", "课表安排") {
+            courseDayGroups(s, date).forEachIndexed { index, group ->
+                val label = if (index == 0) "今天" else "明天"
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("$label · ${group.date.monthValue}月${group.date.dayOfMonth}日", style = MaterialTheme.typography.titleSmall)
+                    Text("${group.courses.size} 节", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (group.courses.isEmpty()) Empty("暂无课程")
+                else group.courses.forEach { course -> CoursePreviewRow(course) { navigate("timetable") } }
+                if (index == 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+        }
         Section("今日已记支出", "退款 ${money(CoreFunctions.refundTotal(s,date))} · 净支出 ${money(CoreFunctions.expenseTotal(s,date)-CoreFunctions.refundTotal(s,date))}"){
             Text(money(CoreFunctions.expenseTotal(s,date)),style=MaterialTheme.typography.headlineLarge)
             ActionRow("记一笔" to {edit(transactionEditor(s,execute))},"今晚核账" to {navigate("reconcile")})
@@ -48,4 +66,25 @@ import java.time.LocalDate
     }
 }
 
+@Composable private fun CoursePreviewRow(course: CourseOccurrence, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(Modifier.width(3.dp).height(36.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary))
+        Column(Modifier.weight(1f)) {
+            Text(course.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${course.start}–${course.end} · ${course.room.ifBlank { "教室待补" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text("${course.startPeriod}–${course.endPeriod}节", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (course.pending) Text("周次待补", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
 
