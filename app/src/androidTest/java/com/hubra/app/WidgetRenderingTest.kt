@@ -27,7 +27,7 @@ class WidgetRenderingTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val widgets = listOf(NextCourseWidget(), TodayCoursesWidget(), WeekCoursesWidget(), TasksWidget(), SpendingWidget(), OverviewWidget())
-        for (scale in listOf(1f, 1.6f, 2f)) for (size in listOf(DpSize(140.dp, 51.dp), DpSize(276.dp, 160.dp), DpSize(276.dp, 360.dp))) for (widget in widgets) {
+        for (scale in listOf(1f, 1.6f, 2f)) for (size in listOf(DpSize(110.dp, 70.dp), DpSize(110.dp, 90.dp), DpSize(140.dp, 51.dp), DpSize(276.dp, 160.dp), DpSize(276.dp, 360.dp))) for (widget in widgets) {
             val configured = context.createConfigurationContext(Configuration(context.resources.configuration).apply { fontScale = scale })
             val views = widget.compose(configured, id = AppWidgetId(4), size = size, state = emptyPreferences())
             var text = ""

@@ -62,6 +62,9 @@ class WidgetLauncherFixtureTest {
                 assertNotNull(AppWidgetManager.getInstance(context).getAppWidgetInfo(id))
                 context.hubra.preferences.set("widget.$id.theme", args.getString("widgetTheme") ?: "light")
                 context.hubra.preferences.set("widget.$id.mask", args.getString("widgetMask") ?: "true")
+                args.getString("widgetAlpha")?.toFloatOrNull()?.coerceIn(.65f, 1f)?.let {
+                    context.hubra.preferences.set("widget.$id.alpha", it.toString())
+                }
             }
             "verifyCompleted" -> assertTrue(repository.snapshot().tasks.first { it.id == "widget-qa-t0" }.completed)
         }

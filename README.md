@@ -17,7 +17,7 @@
 
 ## 界面截图
 
-本地 `deliverables/Suri-0.5.3-screens/` 已保存 Android 35 / AOSP Launcher3 上六类桌面组件的截图、字体缩放与缩小布局证据，以及对应 UI XML。展示使用明确的模拟器测试数据，不是真机截图；验证范围与限制见 `docs/VERIFICATION-0.5.3.md`。
+本地 `deliverables/Suri-0.5.4-screens/` 已保存 Android 35 / AOSP Launcher3 上六类桌面组件的截图、字体缩放与缩小布局证据，以及对应 UI XML。展示使用明确的模拟器测试数据，不是真机截图；验证范围与限制见 `docs/VERIFICATION-0.5.4.md`。
 
 ## 系统要求
 
@@ -135,5 +135,5 @@ deliverables/                 已生成的 APK、校验和及测试摘要（不�
 
 ## 版本信息
 
-当前源码版本为 0.5.3，schema 为 3。请以 Gradle 配置和实际 APK 元数据为准，不要仅依据 README 推断发布状态或 GitHub 仓库地址。
+当前源码版本为 0.5.4，schema 为 3。请以 Gradle 配置和实际 APK 元数据为准，不要仅依据 README 推断发布状态或 GitHub 仓库地址。
 

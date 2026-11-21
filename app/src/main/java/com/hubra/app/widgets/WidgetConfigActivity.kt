@@ -31,7 +31,7 @@ class WidgetConfigActivity : ComponentActivity() {
                 var filter by remember { mutableStateOf("today") }
                 var tagMode by remember { mutableStateOf(false) }
                 var dark by remember { mutableStateOf(false) }
-                var alpha by remember { mutableFloatStateOf(.96f) }
+                var alpha by remember { mutableFloatStateOf(1f) }
                 var ready by remember { mutableStateOf(false) }
                 var error by remember { mutableStateOf("") }
                 LaunchedEffect(id) {
@@ -40,7 +40,7 @@ class WidgetConfigActivity : ComponentActivity() {
                     filter = hubra.preferences.get("widget.$id.filter") ?: "today"
                     tagMode=filter !in listOf("today","all")
                     dark = hubra.preferences.get("widget.$id.theme") == "dark"
-                    alpha = hubra.preferences.get("widget.$id.alpha")?.toFloatOrNull()?.coerceIn(.65f,1f) ?: .96f
+                    alpha = hubra.preferences.get("widget.$id.alpha")?.toFloatOrNull()?.coerceIn(.65f,1f) ?: 1f
                     ready = true
                 }
                 Surface(Modifier.fillMaxSize()) {

@@ -6,7 +6,7 @@ import kotlin.math.ceil
 data class WidgetLayoutPlan(
     val height: Int, val padding: Int, val strip: Boolean,
     val headerHeight: Int, val footerHeight: Int, val bodyHeight: Int,
-    val titleSp: Int = 15, val bodySp: Int = 12, val captionSp: Int = 11,
+    val titleSp: Int = 16, val bodySp: Int = 14, val captionSp: Int = 11,
     val fontScale: Float, val titleLineHeight: Int, val bodyLineHeight: Int,
     val captionLineHeight: Int, val courseRowHeight: Int, val taskRowHeight: Int,
     val overflowHeight: Int, val dayHeadingHeight: Int, val sectionGap: Int = 4,
@@ -16,6 +16,8 @@ data class WidgetLayoutPlan(
     val heroPadding: Int = 8, val heroGap: Int = 2, val nextTitleLines: Int,
     val amountHeight: Int, val renderedBodyHeight: Int
 ) {
+    val featureTitleSp: Int get() = 22
+    val featureLineHeight: Int get() = ceil(30 * fontScale).toInt()
     val reservedHeight: Int get() = padding * 2 + headerHeight + footerHeight
     val taskOverflowHeight: Int get() = if (bodyHeight >= taskRowHeight + overflowHeight) overflowHeight else 0
     val weekHiddenDays: Int get() = (7 - weekCapacity).coerceAtLeast(0)
@@ -30,10 +32,10 @@ object WidgetLayoutPolicy {
         val padding = minOf(if (height >= 200) 10 else 6, height / 4)
         val available = height - padding * 2
         val titleLine = scaled(24)
-        val bodyLine = scaled(18)
+        val bodyLine = scaled(20)
         val captionLine = scaled(16)
         val dayHeading = scaled(18)
-        val courseRow = bodyLine + captionLine + 8
+        val courseRow = bodyLine + captionLine + 6
         val taskRow = maxOf(44, bodyLine + 8)
         val overflow = scaled(20)
         // 不让大字标题挤掉今、明两行；设置按钮此时与摘要并排。
@@ -54,8 +56,8 @@ object WidgetLayoutPolicy {
             (body - overviewFixed - taskRow * overviewTargetTasks).coerceAtLeast(0) / courseRow)
         val overviewTasks = if (overviewCourses == 0) 0 else
             ((body - overviewFixed - overviewCourses * courseRow).coerceAtLeast(0) / taskRow).coerceAtMost(6)
-        val nextFixed = 16 + captionLine * 2 + bodyLine + 6
-        val nextTitleLines = ((body - nextFixed).coerceAtLeast(0) / titleLine).coerceAtMost(2)
+        val nextFixed = 22 + captionLine * 2 + bodyLine
+        val nextTitleLines = ((body - nextFixed).coerceAtLeast(0) / scaled(30)).coerceAtMost(2)
         val amountHeight = scaled(42)
         val spendingHeight = 16 + captionLine * 2 + amountHeight + overflow + 6
         val compact = header == 0 || when (kind) {
@@ -79,7 +81,7 @@ object WidgetLayoutPolicy {
             "WEEK" -> weekCapacity * weekRow + overflow
             "TASKS" -> taskCapacity * taskRow + taskOverflow
             "OVERVIEW" -> overviewFixed + overviewCourses * courseRow + overviewTasks * taskRow
-            "NEXT" -> nextFixed + nextTitleLines * titleLine
+            "NEXT" -> nextFixed + nextTitleLines * scaled(30)
             "SPENDING" -> spendingHeight
             else -> 0
         }

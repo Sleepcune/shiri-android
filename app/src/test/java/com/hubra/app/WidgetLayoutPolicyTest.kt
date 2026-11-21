@@ -59,7 +59,7 @@ class WidgetLayoutPolicyTest {
     }
 
     @Test fun everyWidgetBudgetFitsRowsHeadersAndOverflowAtSupportedHostSizes() {
-        val sizes = listOf(120f to 51f, 140f to 70f, 140f to 100f, 280f to 70f, 280f to 160f, 276f to 220f, 280f to 320f)
+        val sizes = listOf(110f to 70f, 110f to 90f, 120f to 51f, 140f to 70f, 140f to 100f, 280f to 70f, 280f to 160f, 276f to 220f, 280f to 320f)
         val kinds = listOf("NEXT", "TODAY", "WEEK", "TASKS", "SPENDING", "OVERVIEW")
         for (scale in listOf(1f, 1.3f, 1.6f, 2f)) for (kind in kinds) for ((width, height) in sizes) {
             val plan = WidgetLayoutPolicy.forSize(kind, width, height, fontScale = scale)
@@ -73,8 +73,8 @@ class WidgetLayoutPolicyTest {
                 "TASKS" -> assertTrue(plan.taskCapacity * plan.taskRowHeight + plan.taskOverflowHeight <= plan.bodyHeight, message)
                 "WEEK" -> assertTrue(plan.weekCapacity * plan.weekRowHeight + plan.overflowHeight <= plan.bodyHeight, message)
                 "OVERVIEW" -> assertTrue(2 * plan.dayHeadingHeight + plan.sectionGap + plan.overviewCourseCapacity * plan.courseRowHeight + plan.overviewTaskCapacity * plan.taskRowHeight + plan.overflowHeight <= plan.bodyHeight, message)
-                "NEXT" -> assertTrue(2 * plan.heroPadding + 2 * plan.captionLineHeight + plan.bodyLineHeight + plan.nextTitleLines * plan.titleLineHeight + 3 * plan.heroGap <= plan.bodyHeight, message)
-                "SPENDING" -> assertTrue(2 * plan.heroPadding + 2 * plan.captionLineHeight + plan.amountHeight + plan.overflowHeight + 3 * plan.heroGap <= plan.bodyHeight, message)
+                "NEXT" -> assertTrue(8 + 6 + 6 + 2 * plan.captionLineHeight + plan.bodyLineHeight + plan.nextTitleLines * plan.featureLineHeight <= plan.bodyHeight, message)
+                "SPENDING" -> assertTrue(8 + 6 + 2 * plan.captionLineHeight + plan.amountHeight + plan.overflowHeight <= plan.bodyHeight, message)
             }
         }
     }
@@ -98,6 +98,12 @@ class WidgetLayoutPolicyTest {
         assertTrue(large.overviewTaskCapacity >= 3)
         assertTrue(large.overviewCourseCapacity >= 1)
         assertTrue(large.overviewCourseCapacity * large.courseRowHeight + large.overviewTaskCapacity * large.taskRowHeight + 36 <= large.bodyHeight)
+    }
+
+    @Test fun primaryCourseAndTaskTextStaysLargerThanSupportingFacts() {
+        val plan = WidgetLayoutPolicy.forSize("TASKS", 280f, 160f)
+        assertTrue(plan.bodySp >= 14, "primary course/task text should not read like auxiliary metadata")
+        assertTrue(plan.bodySp > plan.captionSp)
     }
 
     @Test fun minimumTasksCardKeepsOneTappableCompletionRowAndAddPath() {

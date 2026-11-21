@@ -53,7 +53,7 @@ object Widgets {
                     prefs[accountKey] = context.hubra.preferences.get("widget.$appId.account") ?: "campus"
                     prefs[filterKey] = context.hubra.preferences.get("widget.$appId.filter") ?: "today"
                     prefs[themeKey] = context.hubra.preferences.get("widget.$appId.theme") ?: "light"
-                    prefs[alphaKey] = context.hubra.preferences.get("widget.$appId.alpha")?.toFloatOrNull()?.coerceIn(.65f, 1f) ?: .96f
+                    prefs[alphaKey] = context.hubra.preferences.get("widget.$appId.alpha")?.toFloatOrNull()?.coerceIn(.65f, 1f) ?: 1f
                     prefs[longPreferencesKey("refreshedAt")] = System.currentTimeMillis()
                 }
                 widget.update(context, id)
@@ -80,17 +80,17 @@ abstract class HubraWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                 LocalContext.current.resources.configuration.fontScale)
             val config = actionStartActivity(Intent(context, WidgetConfigActivity::class.java)
                 .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, appId))
-            val background = colors.background.copy(alpha = (prefs[alphaKey] ?: .96f).coerceIn(.65f, 1f))
+            val background = colors.background.copy(alpha = (prefs[alphaKey] ?: 1f).coerceIn(.65f, 1f))
             val surface = if (android.os.Build.VERSION.SDK_INT >= 31) {
-                GlanceModifier.background(background).cornerRadius(22.dp)
+                GlanceModifier.background(background).cornerRadius(14.dp)
             } else {
                 val density = context.resources.displayMetrics.density
                 val paper = widgetPaperBitmap((size.width.value * density).toInt(),
-                    (size.height.value * density).toInt(), 22 * density,
+                    (size.height.value * density).toInt(), 14 * density,
                     background.toArgb())
                 GlanceModifier.background(ImageProvider(paper))
             }
-            Column(GlanceModifier.fillMaxSize().appWidgetBackground().then(surface).padding(plan.padding.dp)) {
+            Column(GlanceModifier.fillMaxSize().appWidgetBackground().then(surface).padding(horizontal = (if (size.width.value >= 240) 16 else 10).dp, vertical = plan.padding.dp)) {
                 if (plan.headerHeight > 0) {
                     Row(GlanceModifier.fillMaxWidth().height(plan.headerHeight.dp), verticalAlignment = Alignment.CenterVertically) {
                         val caption = when (kind) {
@@ -98,13 +98,23 @@ abstract class HubraWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                             WidgetKind.OVERVIEW -> "素日 · ${today.monthValue}月${today.dayOfMonth}日"
                             else -> kind.title
                         }
-                        label(caption, colors.foreground, plan.titleSp,
-                            GlanceModifier.defaultWeight().clickable(open(context, kind.page)), bold = true, family = FontFamily.Serif)
+                        val largeNarrow = size.width.value < 200 && plan.fontScale >= 1.5f
+                        val heading = if (largeNarrow) when (kind) {
+                            WidgetKind.NEXT -> "课程"
+                            WidgetKind.SPENDING -> "支出"
+                            WidgetKind.TASKS -> "待办"
+                            WidgetKind.TODAY -> "今明"
+                            WidgetKind.WEEK -> "本周"
+                            WidgetKind.OVERVIEW -> "素日"
+                        } else caption
+                        label(heading, colors.foreground, if (largeNarrow) plan.bodySp else plan.titleSp,
+                            GlanceModifier.defaultWeight().clickable(open(context, kind.page))
+                                .semantics { contentDescription = caption }, family = FontFamily.Serif)
                         settingsButton(config, colors.foreground, plan.headerHeight)
                     }
                 }
                 Row(GlanceModifier.fillMaxWidth().height(plan.bodyHeight.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(GlanceModifier.defaultWeight().fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(GlanceModifier.defaultWeight().fillMaxHeight(), verticalAlignment = Alignment.Top) {
                         when (kind) {
                             WidgetKind.NEXT -> nextCourse(context, state, today, plan, colors)
                             WidgetKind.TODAY -> todayCourses(context, state, today, plan, colors)
@@ -149,11 +159,10 @@ abstract class HubraWidget(private val kind: WidgetKind) : GlanceAppWidget() {
 @Composable private fun courseRow(context: Context, course: CourseOccurrence, plan: WidgetLayoutPlan,
     colors: com.hubra.app.ui.WidgetColors) {
     Column(GlanceModifier.fillMaxWidth().height(plan.courseRowHeight.dp).padding(vertical = 2.dp)
-        .background(ColorProvider(colors.container)).cornerRadius(10.dp).padding(horizontal = 8.dp, vertical = 2.dp)
         .clickable(open(context, "timetable", course.id))) {
         Row(GlanceModifier.fillMaxWidth().height(plan.bodyLineHeight.dp), verticalAlignment = Alignment.CenterVertically) {
-            label(course.name, colors.foreground, plan.bodySp, GlanceModifier.defaultWeight(), bold = true)
-            if (course.pending) label("待补", colors.secondary, plan.captionSp, GlanceModifier.padding(start = 4.dp))
+            label(course.name, colors.foreground, plan.bodySp, GlanceModifier.defaultWeight(), bold = false)
+            if (course.pending) label("待补", colors.dateAccent, plan.captionSp, GlanceModifier.padding(start = 4.dp))
         }
         label("${course.start}–${course.end} · ${course.room.ifBlank { "教室待补" }}", colors.secondary, plan.captionSp,
             GlanceModifier.fillMaxWidth().height(plan.captionLineHeight.dp))
@@ -168,31 +177,54 @@ abstract class HubraWidget(private val kind: WidgetKind) : GlanceAppWidget() {
     } else if (plan.compact) {
         val pending = if (course.pending) "待补 · " else ""
         if (plan.summaryLines <= 1) {
-            Row(GlanceModifier.fillMaxWidth().height(plan.captionLineHeight.coerceAtMost(plan.bodyHeight).dp)
-                .clickable(open(context, "timetable", course.id))
-                .semantics { contentDescription = "${course.name} ${course.start} ${if (course.pending) "周次待补" else ""}" },
-                verticalAlignment = Alignment.CenterVertically) {
-                if (course.pending) label("待补", colors.foreground, 8, GlanceModifier.defaultWeight())
-                label(course.start, colors.foreground, if (course.pending) 8 else plan.captionSp, GlanceModifier.defaultWeight())
+            val tinyLine = kotlin.math.ceil(12 * plan.fontScale).toInt()
+            if (course.pending && plan.bodyHeight >= tinyLine * 2) {
+                // 极窄且大字时上下分开，不能把待补和时钟塞入两个不足宽度的半列。
+                Column(GlanceModifier.fillMaxWidth().height((tinyLine * 2).dp)
+                    .clickable(open(context, "timetable", course.id))
+                    .semantics { contentDescription = "${course.name} ${course.start} 周次待补" }) {
+                    label("待补", colors.dateAccent, 8, GlanceModifier.fillMaxWidth().height(tinyLine.dp))
+                    label(course.start, colors.foreground, 8, GlanceModifier.fillMaxWidth().height(tinyLine.dp))
+                }
+            } else {
+                Row(GlanceModifier.fillMaxWidth().height(plan.captionLineHeight.coerceAtMost(plan.bodyHeight).dp)
+                    .clickable(open(context, "timetable", course.id))
+                    .semantics { contentDescription = "${course.name} ${course.start} ${if (course.pending) "周次待补" else ""}" },
+                    verticalAlignment = Alignment.CenterVertically) {
+                    if (course.pending) label("待补", colors.foreground, 8, GlanceModifier.defaultWeight())
+                    label(course.start, colors.foreground, if (course.pending) 8 else plan.captionSp, GlanceModifier.defaultWeight())
+                }
             }
+        } else if (plan.fontScale >= 1.5f && LocalSize.current.width.value < 200) {
+            Row(GlanceModifier.fillMaxWidth().height(plan.captionLineHeight.dp).clickable(open(context, "timetable", course.id)),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (course.pending) label("待补", colors.dateAccent, plan.captionSp, GlanceModifier.padding(end = 4.dp))
+                label(course.name, colors.foreground, plan.captionSp, GlanceModifier.defaultWeight())
+            }
+            label(course.start + if (plan.summaryLines >= 3) " 起" else "", colors.foreground, plan.captionSp,
+                GlanceModifier.fillMaxWidth().height(plan.captionLineHeight.dp).clickable(open(context, "timetable", course.id)))
+            if (plan.summaryLines >= 3) label(course.end + " 止", colors.secondary, plan.captionSp,
+                GlanceModifier.fillMaxWidth().height(plan.captionLineHeight.dp).clickable(open(context, "timetable", course.id)))
         } else {
             summary(context, listOf("$pending${dayCaption(course.date, today)} · ${course.name}",
                 "${course.start}–${course.end}", (if (course.pending) "待补 · " else "") + course.room.ifBlank { "教室待补" }),
                 "$pending${course.start}", "timetable", plan, colors, course.id)
         }
     } else {
-        Column(GlanceModifier.fillMaxWidth().background(ColorProvider(colors.container)).cornerRadius(14.dp)
-            .padding(horizontal = 12.dp, vertical = plan.heroPadding.dp).clickable(open(context, "timetable", course.id))) {
+        Column(GlanceModifier.fillMaxWidth().fillMaxHeight().clickable(open(context, "timetable", course.id))) {
+            Spacer(GlanceModifier.height(8.dp))
             label("${dayCaption(course.date, today)} · ${course.startPeriod}–${course.endPeriod}节", colors.secondary, plan.captionSp,
                 GlanceModifier.height(plan.captionLineHeight.dp))
-            Spacer(GlanceModifier.height(plan.heroGap.dp))
-            label(course.name, colors.foreground, plan.titleSp,
-                GlanceModifier.fillMaxWidth(), bold = true, maxLines = plan.nextTitleLines)
-            Spacer(GlanceModifier.height(plan.heroGap.dp))
-            label("${course.start}–${course.end}", colors.foreground, plan.bodySp, GlanceModifier.height(plan.bodyLineHeight.dp), bold = true)
-            Spacer(GlanceModifier.height(plan.heroGap.dp))
-            label((if (course.pending) "周次待补 · " else "") + course.room.ifBlank { "教室待补" }, colors.secondary, plan.captionSp,
-                GlanceModifier.height(plan.captionLineHeight.dp))
+            Spacer(GlanceModifier.height(6.dp))
+            label(course.name, colors.foreground, plan.featureTitleSp,
+                GlanceModifier.fillMaxWidth(), family = FontFamily.Serif, maxLines = plan.nextTitleLines)
+            Spacer(GlanceModifier.height(6.dp))
+            label("${course.start}–${course.end}", colors.foreground, plan.bodySp,
+                GlanceModifier.height(plan.bodyLineHeight.dp))
+            Spacer(GlanceModifier.defaultWeight())
+            label((if (course.pending) "周次待补 · " else "") + course.room.ifBlank { "教室待补" },
+                if (course.pending) colors.dateAccent else colors.secondary, plan.captionSp,
+                GlanceModifier.fillMaxWidth().height(plan.captionLineHeight.dp))
         }
     }
 }
@@ -201,7 +233,7 @@ abstract class HubraWidget(private val kind: WidgetKind) : GlanceAppWidget() {
     plan: WidgetLayoutPlan, colors: com.hubra.app.ui.WidgetColors) {
     Row(GlanceModifier.fillMaxWidth().height(plan.dayHeadingHeight.dp).clickable(open(context, "timetable")),
         verticalAlignment = Alignment.CenterVertically) {
-        label(caption, colors.foreground, plan.bodySp, GlanceModifier.defaultWeight(), bold = true, family = FontFamily.Serif)
+        label(caption, colors.foreground, plan.bodySp, GlanceModifier.defaultWeight(), bold = false, family = FontFamily.Serif)
         val detail = if (total == 0) empty else if (visible < total) "$total 节 · +${total - visible}" else "$total 节"
         label(detail, colors.secondary, plan.captionSp)
     }
@@ -241,7 +273,9 @@ abstract class HubraWidget(private val kind: WidgetKind) : GlanceAppWidget() {
         dayHeading(context, "今天", allocation.first, remaining.size, if (allToday.isEmpty()) "无课" else "已结束", plan, colors)
         remaining.take(allocation.first).forEach { courseRow(context, it, plan, colors) }
     }
-    Spacer(GlanceModifier.height(plan.sectionGap.dp))
+    Box(GlanceModifier.fillMaxWidth().height(plan.sectionGap.dp), contentAlignment = Alignment.Center) {
+        Spacer(GlanceModifier.fillMaxWidth().height(0.5.dp).background(ColorProvider(colors.rule)))
+    }
     Column {
         dayHeading(context, "明天", allocation.second, tomorrow.size, "无课", plan, colors)
         tomorrow.take(allocation.second).forEach { courseRow(context, it, plan, colors) }
@@ -260,16 +294,14 @@ abstract class HubraWidget(private val kind: WidgetKind) : GlanceAppWidget() {
     val visibleDays = days.take(plan.weekCapacity)
     if (visibleDays.isEmpty()) label("本周没有课程", colors.secondary, plan.bodySp, GlanceModifier.height(plan.weekRowHeight.dp))
     visibleDays.forEach { (date, courses) ->
-        Column(GlanceModifier.fillMaxWidth().height(plan.weekRowHeight.dp).padding(vertical = 2.dp)
-            .background(ColorProvider(colors.container)).cornerRadius(10.dp).padding(horizontal = 8.dp, vertical = 2.dp)
-            .clickable(open(context, "timetable"))) {
-            Row(GlanceModifier.fillMaxWidth().height(plan.bodyLineHeight.dp), verticalAlignment = Alignment.CenterVertically) {
-                val first = courses.firstOrNull()
-                val pending = if (first?.pending == true) "待补 · " else ""
-                label("周${"一二三四五六日"[date.dayOfWeek.value - 1]} · $pending${first?.name ?: "无课"}",
-                    colors.foreground, plan.bodySp, GlanceModifier.defaultWeight(), bold = date == today)
-                label("${courses.size} 节", colors.secondary, plan.captionSp)
-            }
+        Row(GlanceModifier.fillMaxWidth().height(plan.weekRowHeight.dp).clickable(open(context, "timetable")),
+            verticalAlignment = Alignment.CenterVertically) {
+            val first = courses.firstOrNull()
+            label("周${"一二三四五六日"[date.dayOfWeek.value - 1]}",
+                if (date == today) colors.dateAccent else colors.secondary, plan.captionSp, GlanceModifier.width((32 * minOf(plan.fontScale, 1.6f)).dp))
+            label((if (first?.pending == true) "待补 · " else "") + (first?.name ?: "无课"),
+                if (courses.isEmpty()) colors.secondary else colors.foreground, plan.bodySp, GlanceModifier.defaultWeight())
+            label("${courses.size}节", colors.secondary, plan.captionSp, GlanceModifier.padding(start = 4.dp))
         }
     }
     overflow(context, if (plan.weekHiddenDays > 0) "+${plan.weekHiddenDays} 天 · 查看整周" else "查看整周课表", "timetable", colors.accent, plan)
@@ -285,15 +317,16 @@ private fun taskItems(state: AppState, today: LocalDate, filter: String): List<T
 
 @Composable private fun taskRow(context: Context, item: TaskOccurrence, today: LocalDate, plan: WidgetLayoutPlan,
     colors: com.hubra.app.ui.WidgetColors) {
-    Row(GlanceModifier.fillMaxWidth().height(plan.taskRowHeight.dp).background(ColorProvider(colors.container)).cornerRadius(10.dp),
+    Row(GlanceModifier.fillMaxWidth().height(plan.taskRowHeight.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(GlanceModifier.width(44.dp).height(plan.taskRowHeight.dp).clickable(actionRunCallback<CompleteTaskAction>(actionParametersOf(
             ActionParameters.Key<String>("taskId") to item.task.id, ActionParameters.Key<Long>("version") to item.task.version,
             ActionParameters.Key<String>("date") to (item.date ?: today.toString()))))
             .semantics { contentDescription = "完成待办：${item.task.title}" }, contentAlignment = Alignment.Center) {
-            label("□", colors.accent, 17)
+            Image(ImageProvider(com.hubra.app.R.drawable.ic_widget_checkbox), contentDescription = null,
+                modifier = GlanceModifier.size(18.dp), colorFilter = ColorFilter.tint(ColorProvider(colors.secondary)))
         }
-        label(item.task.title, colors.foreground, plan.bodySp, GlanceModifier.defaultWeight().clickable(open(context, "tasks", item.task.id)), bold = true)
+        label(item.task.title, colors.foreground, plan.bodySp, GlanceModifier.defaultWeight().clickable(open(context, "tasks", item.task.id)), bold = false)
         val due = if (item.date != null && item.date != today.toString()) dayCaption(item.date!!, today) else item.time.orEmpty()
         if (due.isNotEmpty()) label(due, colors.secondary, plan.captionSp, GlanceModifier.padding(horizontal = 4.dp).clickable(open(context, "tasks", item.task.id)))
     }
@@ -330,23 +363,27 @@ private fun taskItems(state: AppState, today: LocalDate, filter: String): List<T
                 }
             }
         } else {
-            summary(context, listOf("今日支出 $expense", "${account?.name ?: "账户"} · $balance"),
-                "支出 $expense · ${account?.name ?: "账户"} $balance", "ledger", plan, colors)
-            label("＋ 快速记账", colors.accent, plan.captionSp,
+            val largeNarrow = plan.fontScale >= 1.5f && LocalSize.current.width.value < 200
+            summary(context, if (largeNarrow) listOf(expense, account?.name ?: "账户")
+                else listOf("今日支出 $expense", "${account?.name ?: "账户"} · $balance"),
+                if (largeNarrow) expense else "支出 $expense · ${account?.name ?: "账户"} $balance", "ledger", plan, colors)
+            label(if (largeNarrow) "＋ 记账" else "＋ 快速记账", colors.accent, plan.captionSp,
                 GlanceModifier.fillMaxWidth().height(plan.spendingQuickEntryHeight.dp)
                     .clickable(open(context, "chat", "add")))
         }
         return
     }
-    Column(GlanceModifier.fillMaxWidth().background(ColorProvider(colors.container)).cornerRadius(14.dp)
-        .padding(horizontal = 12.dp, vertical = plan.heroPadding.dp)) {
-        label("今日支出", colors.secondary, plan.captionSp, GlanceModifier.height(plan.captionLineHeight.dp).clickable(open(context, "ledger")), family = FontFamily.Serif)
-        Spacer(GlanceModifier.height(plan.heroGap.dp))
-        label(expense, colors.foreground, 32, GlanceModifier.fillMaxWidth().height(plan.amountHeight.dp).clickable(open(context, "ledger")), bold = true, family = FontFamily.Serif)
-        Spacer(GlanceModifier.height(plan.heroGap.dp))
-        label("${account?.name ?: "账户"} · 余额 $balance", colors.secondary, plan.captionSp, GlanceModifier.height(plan.captionLineHeight.dp).clickable(open(context, "ledger")))
-        Spacer(GlanceModifier.height(plan.heroGap.dp))
-        overflow(context, "＋ 快速记账", "chat", colors.accent, plan, "add")
+    Column(GlanceModifier.fillMaxWidth().fillMaxHeight()) {
+        Spacer(GlanceModifier.height(8.dp))
+        label(expense, colors.foreground, 30,
+            GlanceModifier.fillMaxWidth().height(plan.amountHeight.dp).clickable(open(context, "ledger")), family = FontFamily.Serif)
+        Spacer(GlanceModifier.height(6.dp))
+        label(account?.name ?: "账户", colors.secondary, plan.captionSp,
+            GlanceModifier.height(plan.captionLineHeight.dp).clickable(open(context, "ledger")))
+        label("余额 $balance", colors.secondary, plan.captionSp,
+            GlanceModifier.height(plan.captionLineHeight.dp).clickable(open(context, "ledger")))
+        Spacer(GlanceModifier.defaultWeight())
+        overflow(context, "＋ 记一笔", "chat", colors.accent, plan, "add")
     }
 }
 
@@ -366,7 +403,9 @@ private fun taskItems(state: AppState, today: LocalDate, filter: String): List<T
         if (courses.isEmpty()) label("近期没有课程", colors.secondary, plan.captionSp, GlanceModifier.height(plan.courseRowHeight.dp).clickable(open(context, "timetable")))
         courses.take(plan.overviewCourseCapacity).forEach { courseRow(context, it, plan, colors) }
     }
-    Spacer(GlanceModifier.height(plan.sectionGap.dp))
+    Box(GlanceModifier.fillMaxWidth().height(plan.sectionGap.dp), contentAlignment = Alignment.Center) {
+        Spacer(GlanceModifier.fillMaxWidth().height(0.5.dp).background(ColorProvider(colors.rule)))
+    }
     Column {
         Row(GlanceModifier.fillMaxWidth().height(plan.dayHeadingHeight.dp), verticalAlignment = Alignment.CenterVertically) {
             label("待办 ${items.size} 项", colors.foreground, plan.bodySp, GlanceModifier.defaultWeight().clickable(open(context, "tasks")), family = FontFamily.Serif)
