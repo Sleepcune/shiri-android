@@ -357,7 +357,7 @@ private fun taskItems(state: AppState, today: LocalDate, filter: String): List<T
             Row(GlanceModifier.fillMaxWidth().height(plan.bodyHeight.dp), verticalAlignment = Alignment.CenterVertically) {
                 label("支出 $expense", colors.foreground, plan.captionSp,
                     GlanceModifier.defaultWeight().clickable(open(context, "ledger")))
-                Box(GlanceModifier.width(44.dp).fillMaxHeight().clickable(open(context, "chat", "add"))
+                Box(GlanceModifier.width(44.dp).fillMaxHeight().clickable(open(context, "ledger", "add_transaction"))
                     .semantics { contentDescription = "快速记账" }, contentAlignment = Alignment.Center) {
                     label("＋", colors.accent, plan.captionSp)
                 }
@@ -369,7 +369,7 @@ private fun taskItems(state: AppState, today: LocalDate, filter: String): List<T
                 if (largeNarrow) expense else "支出 $expense · ${account?.name ?: "账户"} $balance", "ledger", plan, colors)
             label(if (largeNarrow) "＋ 记账" else "＋ 快速记账", colors.accent, plan.captionSp,
                 GlanceModifier.fillMaxWidth().height(plan.spendingQuickEntryHeight.dp)
-                    .clickable(open(context, "chat", "add")))
+                    .clickable(open(context, "ledger", "add_transaction")))
         }
         return
     }
@@ -383,7 +383,7 @@ private fun taskItems(state: AppState, today: LocalDate, filter: String): List<T
         label("余额 $balance", colors.secondary, plan.captionSp,
             GlanceModifier.height(plan.captionLineHeight.dp).clickable(open(context, "ledger")))
         Spacer(GlanceModifier.defaultWeight())
-        overflow(context, "＋ 记一笔", "chat", colors.accent, plan, "add")
+        overflow(context, "＋ 记一笔", "ledger", colors.accent, plan, "add_transaction")
     }
 }
 

@@ -36,7 +36,7 @@ class CalendarNoticeParserTest {
         assertNull(CalendarNoticeParser.parse("2026年2月30日至3月2日放假，根据以上修改", InitialData.create(), LocalDate.parse("2026-10-08"), "request"))
     }
     @Test fun incompleteHolidayAndMakeupClausesCannotProducePartialEdits() {
-        for(text in listOf("请修改课表：10月1日至7日放假，10月10日补周三的课", "请修改课表：9月25日至27日、10月1日至7日放假", "请修改课表：10月1日至7日放假，明天提醒我取快递"))
+        for(text in listOf("请修改课表：10月1日至7日放假，周六补周三的课","请修改课表：10月1日至7日放假，10月10日补周三的课", "请修改课表：9月25日至27日、10月1日至7日放假", "请修改课表：10月1日至7日放假，明天提醒我取快递"))
             assertNull(CalendarNoticeParser.parse(text,InitialData.create(),LocalDate.parse("2026-10-08"),"request"),text)
     }
     @Test fun negativeInstructionCannotBeInterpretedAsAuthorization() {

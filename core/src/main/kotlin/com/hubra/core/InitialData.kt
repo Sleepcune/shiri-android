@@ -14,7 +14,7 @@ object InitialData {
         )
         fun rule(id:String,c:String,d:Int,s:Int,e:Int,w:List<Int>,r:String)=CourseRule(id,c,d,s,e,w,r)
         val sparse=listOf(3)+(5..10).toList()
-        return AppState(schemaVersion=3,semesters=listOf(Semester("default","2026 秋季","2026-08-24",20)),accounts=listOf(Account("campus","校园卡"),Account("transport","交通卡"),Account("bank","银行卡"),Account("wechat","微信零钱")),
+        return AppState(schemaVersion=StateMigration.CURRENT,semesters=listOf(Semester("default","2026 秋季","2026-08-24",20)),accounts=listOf(Account("campus","校园卡"),Account("transport","交通卡"),Account("bank","银行卡"),Account("wechat","微信零钱")),
             settings=Settings(periods=times.mapIndexed{i,p->Period(i+1,p.first,p.second)}), courses=courses,
             courseRules=listOf(rule("politics-thu","politics",4,7,8,(3..18).toList(),"苏教B209"),rule("ai-wed","ai",3,5,6,(3..18).toList(),"南雍-西426"),
                 rule("matrix-wed","matrix",3,7,8,(3..10).toList(),"南雍-西353"),rule("matrix-fri","matrix",5,9,10,sparse,"南雍-西353"),rule("matrix-extra","matrix",2,9,10,listOf(5),"南雍-西353"),

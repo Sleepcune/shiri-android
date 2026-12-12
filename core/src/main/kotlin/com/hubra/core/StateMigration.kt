@@ -3,9 +3,10 @@ package com.hubra.core
 import java.time.Instant
 
 object StateMigration {
+    const val CURRENT = 3
     /** In-memory migration only; the repository commits the returned state atomically. */
     fun toV2(state: AppState, now: Instant): AppState {
-        if (state.schemaVersion == 3) return state
+        if (state.schemaVersion == CURRENT) return state
         require(state.schemaVersion in 1..2) { "不支持的数据版本：${state.schemaVersion}" }
         val normalized=CoreFunctions.normalizeSemesters(state)
         val messages=run {
@@ -29,7 +30,7 @@ object StateMigration {
     fun toV3(state: AppState, now: Instant): AppState {
         val base = when (state.schemaVersion) {
             1, 2 -> toV2(state, now)
-            3 -> state
+            CURRENT -> state
             else -> throw IllegalArgumentException("不支持的数据版本：${state.schemaVersion}")
         }
         val legacyDefault = base.profiles.firstOrNull { profile ->
@@ -64,7 +65,7 @@ object StateMigration {
             if (report.summary.isNotBlank() || report.content.isBlank()) report
             else report.copy(summary = report.content.lineSequence().filter { it.isNotBlank() }.take(3).joinToString("\n").take(150))
         }
-        return base.copy(schemaVersion = 3, settings = settings, profiles = profiles, taskDeferrals = deferrals, reports = reports)
+        return base.copy(schemaVersion = CURRENT, settings = settings, profiles = profiles, taskDeferrals = deferrals, reports = reports)
     }
     fun migrate(state: AppState, now: Instant): AppState = toV3(state, now)
     private fun validInstant(value:String)=runCatching{Instant.parse(value)}.isSuccess

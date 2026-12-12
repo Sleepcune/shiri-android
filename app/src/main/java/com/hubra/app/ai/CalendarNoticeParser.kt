@@ -38,7 +38,7 @@ object CalendarNoticeParser {
         // Never silently cancel only half of a notice whose makeup portion was unrecognized.
         if (clean.contains("分别") && makeups.isEmpty()) return null
         val uncovered=pair.replace(holidayPattern.replace(clean,""),"")
-        if(Regex(DATE).containsMatchIn(uncovered))return null
+        if(Regex(DATE).containsMatchIn(uncovered) || Regex("补课|补上|补周|(?:周|星期)[一二三四五六日天].*的课|移到|调至|调到|改到|另行|取消").containsMatchIn(uncovered))return null
         if (holidays.isEmpty() && makeups.isEmpty()) return null
         Operation("$requestId:calendar", "course.calendar.adjust", args = buildJsonObject {
             put("semesterId", state.settings.activeSemesterId)

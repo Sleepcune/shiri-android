@@ -84,10 +84,13 @@ class ReminderReceiver : BroadcastReceiver() {
                         }
                     }
                     if (kind != "nightly") {
-                        val action = if (kind == "task") key.removePrefix("task:").substringBeforeLast(':') else key.removePrefix("course:")
+                        val action = if(kind=="exam") key.substringBeforeLast(':') else if (kind == "task") key.removePrefix("task:").substringBeforeLast(':') else key.removePrefix("course:")
                         val taskVersion = if (kind == "task") current.tasks.firstOrNull { it.id == action && !it.deleted }?.version else null
                         val delivered = sendNotification(context, key, title, body, scheduled.page, action, taskVersion)
                         journal.recordDelivery(scheduled, delivered, now)
+                        if(kind=="probe") context.getSharedPreferences("hubra-reminders",Context.MODE_PRIVATE).edit()
+                            .putString("probe","计划 ${scheduled.at.atZone(CoreFunctions.zone).toLocalTime().withNano(0)} · 延迟 ${Duration.between(scheduled.at,now).seconds} 秒 · "+if(delivered)"已提交系统" else "未能提交")
+                            .apply()
                     }
                 }
                 }
@@ -104,7 +107,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 ReminderJournal(context).failure("接收提醒 ${intent.getStringExtra("key")}", e)
                 context.getSharedPreferences("hubra-reminders", Context.MODE_PRIVATE).edit().putString("delivery", "触发失败：${e.javaClass.simpleName}").apply()
             } finally {
-                try { SystemCoordinator(context).refresh() }
+                try { SystemCoordinator(context).refresh(force=false,maintenance=false) }
                 catch (e: Exception) { ReminderJournal(context).failure("触发后重新安排", e); WorkManager.getInstance(context).enqueue(OneTimeWorkRequestBuilder<WidgetRefreshWorker>().build()) }
                 finally { result.finish() }
             }
@@ -146,7 +149,7 @@ class ReminderTaskCompleteReceiver : BroadcastReceiver() {
                 context.getSharedPreferences("hubra-reminders", Context.MODE_PRIVATE).edit()
                     .putString("lastError", "完成提醒动作：${e.javaClass.simpleName}").apply()
             } finally {
-                try { SystemCoordinator(context).refresh() } catch (_: Exception) { }
+                try { SystemCoordinator(context).refresh(force=false,maintenance=false) } catch (_: Exception) { }
                 pending.finish()
             }
         }

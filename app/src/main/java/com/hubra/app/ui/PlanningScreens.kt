@@ -74,11 +74,11 @@ private fun displayTask(s:AppState,t:Task):TaskOccurrence {
     val base=CoreFunctions.taskOccurrence(s,t)?:return TaskOccurrence(t,t.date,null,t.completed)
     if(t.repeat=="none" || base.date==null)return base
     val due=LocalDate.parse(base.date);val start=maxOf(due,today())
-    for(offset in 0L..7L)CoreFunctions.tasksForDate(s,start.plusDays(offset)).find{it.task.id==t.id}?.let{return it}
+    for(offset in 0L..7L)CoreFunctions.occurrenceOn(s,t,start.plusDays(offset))?.let{return it}
     return base
 }
 internal fun expiredTaskOccurrences(s:AppState,today:LocalDate):List<TaskOccurrence> =
-    s.tasks.filter{!it.deleted && CoreFunctions.isTaskExpired(s,it,today)}.map{displayTask(s,it)}
+    CoreFunctions.expiredTasks(s,today)
 
 fun taskCourseLabel(s:AppState,t:Task):String? {
     val rule=s.courseRules.find{it.id==t.courseRuleId}?:return null
@@ -94,7 +94,7 @@ fun taskCourseLabel(s:AppState,t:Task):String? {
         if(t.note.isNotBlank())Text(t.note)
         if(t.tags.isNotEmpty())Text(t.tags.joinToString(" · "),style=MaterialTheme.typography.labelMedium)
         taskCourseLabel(s,t)?.let{Text(it)}
-        ActionRow("编辑" to {onClose();edit(taskEditor(s,execute,t))},(if(occurrence?.completed==true)"恢复" else "完成") to {run{execute(operation(if(occurrence?.completed==true)"task.restore" else "task.complete",t.id,t.version,args("date" to (date?:occurrence?.date?:today().toString()))))}},"延期" to {onClose();edit(taskDeferEditor(t,execute))},"子任务" to {onClose();edit(taskEditor(s,execute,parent=t.id))})
+        ActionRow("编辑" to {onClose();edit(taskEditor(s,execute,t))},(if(occurrence?.completed==true)"恢复" else "完成") to {run{execute(operation(if(occurrence?.completed==true)"task.restore" else "task.complete",t.id,t.version,args("date" to (date?:occurrence?.date?:today().toString()))))}},"延期" to {onClose();edit(taskDeferEditor(t,execute,date?:occurrence?.date))},"子任务" to {onClose();edit(taskEditor(s,execute,parent=t.id))})
         val children=s.tasks.filter{!it.deleted && it.parentId==t.id}
         if(children.isNotEmpty())Text("子任务",style=MaterialTheme.typography.titleMedium)
         children.forEach{child->TaskLine(CoreFunctions.taskOccurrence(s,child)?:TaskOccurrence(child,child.date,child.time,child.completed),execute,run,{onClose();edit(taskEditor(s,execute,child))})}
@@ -104,15 +104,16 @@ fun taskCourseLabel(s:AppState,t:Task):String? {
     }}
 }
 
-@Composable fun TimetableScreen(s:AppState,execute:Execute,edit:Edit,run:Run,pickImage:()->Unit,backup:(String)->Unit,pickBackground:()->Unit={},openSettings:()->Unit={}) {
-    key(s.settings.activeSemesterId){TimetablePager(s,execute,edit,run,pickImage,backup,pickBackground,openSettings)}
+@Composable fun TimetableScreen(s:AppState,execute:Execute,edit:Edit,run:Run,pickImage:()->Unit,backup:(String)->Unit,pickBackground:()->Unit={},openSettings:()->Unit={},pickExam:()->Unit={}) {
+    key(s.settings.activeSemesterId){TimetablePager(s,execute,edit,run,pickImage,backup,pickBackground,openSettings,pickExam)}
 }
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun TimetablePager(s:AppState,execute:Execute,edit:Edit,run:Run,pickImage:()->Unit,backup:(String)->Unit,pickBackground:()->Unit,openSettings:()->Unit) {
+@Composable private fun TimetablePager(s:AppState,execute:Execute,edit:Edit,run:Run,pickImage:()->Unit,backup:(String)->Unit,pickBackground:()->Unit,openSettings:()->Unit,pickExam:()->Unit) {
     val initial=CoreFunctions.weekNumber(s.settings,today())?.coerceIn(1,s.settings.semesterWeeks)?:1
     val pager=rememberPagerState(initialPage=initial-1,pageCount={s.settings.semesterWeeks})
     val scope=rememberCoroutineScope()
     var more by remember{mutableStateOf(false)}
+    var adding by remember { mutableStateOf(false) }
     var weeks by remember{mutableStateOf(false)}
     var management by rememberSaveable{mutableStateOf("")}
     BackHandler(management.isNotBlank()){management=""}
@@ -121,23 +122,29 @@ fun taskCourseLabel(s:AppState,t:Task):String? {
     var appearanceOpen by remember{mutableStateOf(false)}
     val appearance=s.settings.timetableAppearances[s.settings.activeSemesterId]?:TimetableAppearance()
     val days=if(appearance.showWeekends)7 else 5
+    val exams=remember(s.exams,s.settings.activeSemesterId){s.currentExams()}
     val monday=LocalDate.parse(s.settings.semesterStart).plusWeeks(pager.currentPage.toLong())
     Column(Modifier.fillMaxSize()){
         val currentWeek=CoreFunctions.weekNumber(s.settings,today())
-        val (title,subtitle)=TimetableStyle.header(monday,pager.currentPage+1,today())
-        Row(Modifier.fillMaxWidth().padding(start=16.dp,end=4.dp,top=4.dp,bottom=2.dp),verticalAlignment=Alignment.CenterVertically){
-            Column(Modifier.weight(1f).clickable(onClickLabel="选择周次"){weeks=true}){
-                Text(title,fontSize=22.sp,lineHeight=26.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif,color=MaterialTheme.colorScheme.onSurface)
-                Row(verticalAlignment=Alignment.CenterVertically){
-                    Text("$subtitle ▾",fontSize=13.sp,fontWeight=FontWeight.Medium,fontFamily=FontFamily.SansSerif,color=MaterialTheme.colorScheme.onSurface)
-                    Text("  ${activeSemesterName(s)}",fontSize=12.sp,fontFamily=FontFamily.SansSerif,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)
-                }
+        val sunday=monday.plusDays(6)
+        val weekExams=exams.filter { it.date in monday.toString()..sunday.toString() }
+        val dateRange=TimetableStyle.range(monday)
+        val compact=androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360 ||
+            androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
+        Row(Modifier.fillMaxWidth().padding(start=14.dp,end=4.dp),verticalAlignment=Alignment.CenterVertically){
+            Text("第${pager.currentPage+1}周 ▾",Modifier.weight(1f).clickable(onClickLabel="选择周次"){weeks=true},
+                fontSize=18.sp,fontWeight=FontWeight.Bold,maxLines=1)
+            TextButton(enabled=currentWeek!=null && currentWeek!=pager.currentPage+1,onClick={scope.launch{pager.animateScrollToPage(initial-1)}}){Text("本周",maxLines=1)}
+            if(!compact) IconButton(onClick={scope.launch{pager.animateScrollToPage((pager.currentPage-1).coerceAtLeast(0))}},enabled=pager.currentPage>0){Icon(Icons.Outlined.ChevronLeft,"上一周")}
+            if(!compact) IconButton(onClick={scope.launch{pager.animateScrollToPage((pager.currentPage+1).coerceAtMost(s.settings.semesterWeeks-1))}},enabled=pager.currentPage<s.settings.semesterWeeks-1){Icon(Icons.Outlined.ChevronRight,"下一周")}
+            IconButton(onClick={adding=true}){Icon(Icons.Outlined.Add,"新增课程或考试")}
+            IconButton(onClick={more=true}){Icon(Icons.Outlined.MoreVert,"课表菜单")}
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal=14.dp),verticalAlignment=Alignment.CenterVertically) {
+            Text(dateRange,Modifier.weight(1f),fontSize=14.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            TextButton(onClick={management=if(management=="考试安排") "" else "考试安排"}){
+                Text(if(management=="考试安排") "周课表" else if(weekExams.isEmpty() || compact) "考试安排" else "本周 ${weekExams.size} 场考试",maxLines=1)
             }
-            if(currentWeek==null || currentWeek!=pager.currentPage+1)TextButton(onClick={scope.launch{pager.animateScrollToPage(initial-1)}}){Text("回到本周")}
-            IconButton(onClick={scope.launch{pager.animateScrollToPage((pager.currentPage-1).coerceAtLeast(0))}},enabled=pager.currentPage>0){Icon(Icons.Outlined.ChevronLeft,"上一周",Modifier.size(22.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)}
-            IconButton(onClick={scope.launch{pager.animateScrollToPage((pager.currentPage+1).coerceAtMost(s.settings.semesterWeeks-1))}},enabled=pager.currentPage<s.settings.semesterWeeks-1){Icon(Icons.Outlined.ChevronRight,"下一周",Modifier.size(22.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)}
-            IconButton(onClick={edit(courseEditor(execute,semesterId=s.settings.activeSemesterId))}){Icon(Icons.Outlined.Add,"新增课程",Modifier.size(22.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)}
-            IconButton(onClick={more=true}){Icon(Icons.Outlined.MoreVert,"课表菜单",Modifier.size(22.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)}
         }
         if(management.isBlank()) {
             TimetableWeekdayRow(monday,days,appearance,today())
@@ -145,7 +152,11 @@ fun taskCourseLabel(s:AppState,t:Task):String? {
         } else {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(management,Modifier.padding(12.dp),style=MaterialTheme.typography.titleLarge);TextButton(onClick={management=""}){Text("返回课表")}}
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                if(management=="课程管理"){
+                if(management=="考试安排"){
+                    ActionRow("新增考试" to {edit(examEditor(s,execute))})
+                    if(exams.isEmpty()) Empty("本学期还没有考试安排")
+                    exams.sortedBy { it.date < today().toString() }.forEach { ExamDetails(s,it,edit,execute,run) }
+                } else if(management=="课程管理"){
                     ActionRow("新增课程" to {edit(courseEditor(execute,semesterId=s.settings.activeSemesterId))},"JSON 导入" to {backup("courses-in")},"JSON 导出" to {backup("courses-out")})
                     if(activeCourses(s).isEmpty())Empty("当前学期没有课程，可以导入截图或手动新增。")
                     activeCourses(s).forEach{c->Section(c.name,"${c.teacher}${if(c.pending)" · 周次待补全" else ""}"){
@@ -160,6 +171,15 @@ fun taskCourseLabel(s:AppState,t:Task):String? {
             }
         }
     }
+    if(adding)ModalBottomSheet(onDismissRequest={adding=false}){
+        Column(Modifier.padding(20.dp)){
+            TextButton(onClick={adding=false;edit(courseEditor(execute,semesterId=s.settings.activeSemesterId))}){Text("新增课程")}
+            TextButton(onClick={adding=false;edit(examEditor(s,execute))}){Text("新增考试")}
+            TextButton(onClick={adding=false;edit(exceptionEditor(s,execute))},enabled=activeRules(s).isNotEmpty()){Text("单次调课")}
+            TextButton(onClick={adding=false;pickExam()}){Text("识别考试通知")}
+            TextButton(onClick={adding=false;pickImage()}){Text("导入课表截图")}
+        }
+    }
     if(more)ModalBottomSheet(onDismissRequest={more=false}){Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Choice("学期",s.settings.activeSemesterId,semesterOptions(s),{id->more=false;if(id!=s.settings.activeSemesterId)run{execute(operation("semester.switch",values=args("semesterId" to id)))}})
         ActionRow("新建学期" to {more=false;edit(newSemesterEditor(s,execute))},"截图导入" to {more=false;pickImage()})
@@ -170,6 +190,7 @@ fun taskCourseLabel(s:AppState,t:Task):String? {
     if(weeks)ModalBottomSheet(onDismissRequest={weeks=false}){Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState())){Text("选择周次",style=MaterialTheme.typography.titleLarge);repeat(s.settings.semesterWeeks){i->TextButton(onClick={weeks=false;scope.launch{pager.animateScrollToPage(i)}},modifier=Modifier.fillMaxWidth()){Text("第 ${i+1} 周 · ${LocalDate.parse(s.settings.semesterStart).plusWeeks(i.toLong())}")}}}}
     if(appearanceOpen)TimetableAppearanceSheet(s,execute,run,pickBackground){appearanceOpen=false}
     if(selectedIds.isNotEmpty())ModalBottomSheet(onDismissRequest={selectedIds=emptyList()}){Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        exams.filter { "exam:"+it.id in selectedIds }.forEach { ExamDetails(s,it,edit,execute,run) }
         val selected=selectedDate?.let{CoreFunctions.occurrences(s,it).filter{o->o.id in selectedIds}}.orEmpty()
         if(selected.size>1)Text("这些课程时间重叠，请核对安排",color=MaterialTheme.colorScheme.error)
         selected.forEach{o->Section(o.name){Text("${o.date} · ${o.start}–${o.end}\n${o.startPeriod}–${o.endPeriod} 节 · ${o.room}\n${o.teacher}");if(o.pending)Text("完整周次待补全");ActionRow("调整这次课" to {selectedIds=emptyList();val ex=s.courseExceptions.find{!it.deleted && it.ruleId==o.ruleId && it.date==o.id.substringAfter(':')};edit(exceptionEditor(s,execute,o,ex))},"编辑规则" to {selectedIds=emptyList();s.courseRules.find{it.id==o.ruleId}?.let{edit(ruleEditor(s,execute,it))}})}}
@@ -187,9 +208,21 @@ fun taskCourseLabel(s:AppState,t:Task):String? {
     val gutterColor=if(background==themeBackground && attachment==null)MaterialTheme.colorScheme.onSurfaceVariant else if(background.luminance()>.4f)Color(0xFF3A3836) else Color(0xFFE8E5DF)
     Box(Modifier.fillMaxSize().background(background)) {
         if(attachment!=null)AsyncImage(model=AttachmentManager(context).file(attachment),contentDescription="课表背景",modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Crop,alpha=.35f)
-        Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start=4.dp,end=4.dp,bottom=12.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        val weekExams=remember(s.exams,s.settings.activeSemesterId,monday) {
+            s.currentExams().filter { it.date in monday.toString()..monday.plusDays(6).toString() }
+        }
+        weekExams.forEach { exam ->
+            Surface(onClick={select(LocalDate.parse(exam.date),listOf("exam:"+exam.id))},
+                modifier=Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=2.dp),
+                shape=RoundedCornerShape(8.dp),color=MaterialTheme.colorScheme.tertiaryContainer){
+                Text("考试 · ${exam.name}   ${exam.date.takeLast(5)}  ${exam.start}–${exam.end}  ${exam.room}",
+                    modifier=Modifier.padding(10.dp),style=MaterialTheme.typography.labelLarge)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(start=4.dp,end=4.dp,bottom=12.dp)) {
             TimetablePeriodColumn(s.settings.periods,a,rowHeight,gutterColor)
-            repeat(days){day->val date=monday.plusDays(day.toLong());val items=CoreFunctions.occurrences(s,date)
+            repeat(days){day->val date=monday.plusDays(day.toLong());val items=remember(s.settings,s.semesters,s.courses,s.courseRules,s.courseExceptions,date) { CoreFunctions.occurrences(s,date) }
                 Box(Modifier.weight(1f).height(rowHeight*s.settings.periods.size).background(if(date==today())MaterialTheme.colorScheme.onSurface.copy(alpha=.04f) else Color.Transparent,RoundedCornerShape(4.dp))) {
                     conflictGroups(items).forEach{group->val o=group.first();val start=group.minOf{it.startPeriod};val end=group.maxOf{it.endPeriod};val index=s.settings.periods.indexOfFirst{it.number==start};val endIndex=s.settings.periods.indexOfFirst{it.number==end};if(index>=0 && endIndex>=index){
                         val tint=TimetableStyle.parseHex(o.color)?:MaterialTheme.colorScheme.primary
@@ -197,6 +230,7 @@ fun taskCourseLabel(s:AppState,t:Task):String? {
                     }}
                 }
             }
+        }
         }
     }
 }

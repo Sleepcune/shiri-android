@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import com.hubra.app.hubra
 import com.hubra.app.ai.ApiClient
 import com.hubra.app.ai.ApiProtocol
@@ -19,22 +20,26 @@ import kotlinx.serialization.json.*
     val repository=context.hubra.repository
     var status by rememberSaveable{mutableStateOf("点击检查查看权限与下次提醒")}
     var appearanceOpen by remember{mutableStateOf(false)}
-    val version=remember(context){runCatching{context.packageManager.getPackageInfo(context.packageName,0).versionName}.getOrNull()?:"0.5.1"}
+    val version=remember(context){runCatching{context.packageManager.getPackageInfo(context.packageName,0).versionName}.getOrNull()?:"0.6.0"}
     val titles=mapOf("ai" to "AI 与记账规则","appearance" to "外观","timetable" to "学期与课表","reminders" to "通知与提醒","media" to "照片与清理","health" to "健康资料","widgets" to "桌面组件","backup" to "备份与导出","logs" to "运行日志","about" to "关于素日")
     if(subsection=="logs") LogsScreen() else Page {
         if(subsection=="index") {
-            Text("设置",style=MaterialTheme.typography.headlineMedium)
+            Text("设置",modifier=Modifier.testTag("settings.index"),style=MaterialTheme.typography.headlineMedium)
             if(!s.settings.onboardingComplete)Section("首次设置"){
                 Text("余额和 API 都可稍后配置。手动记账、课表、待办支持离线使用，未初始化的账户不会显示为 0。")
                 ActionRow("录入初始余额" to {s.accounts.firstOrNull{it.initialCents==null}?.let{edit(accountEditor(it,execute,"initialize"))}},"完成设置" to {run{execute(operation("settings.update",values=args("onboardingComplete" to true)))}})
             }
             Section("使用与显示") {SettingsLink("AI 与记账规则","多个 API、模型检测、付款默认规则"){onNavigate("ai")};SettingsLink("外观","跟随系统、浅色与深色"){onNavigate("appearance")};SettingsLink("学期与课表",activeSemesterName(s)){onNavigate("timetable")};SettingsLink("桌面组件","下一节课、待办与今日总览"){onNavigate("widgets")}}
-            Section("提醒与个人资料") {SettingsLink("通知与提醒","核账、上课与待办提醒"){onNavigate("reminders")};SettingsLink("照片与清理","照片库、存储用量与保留期限"){onNavigate("media")};SettingsLink("健康资料","尿酸、体重、饮食限制与医生建议"){onNavigate("health")}}
+            Section("提醒与个人资料") {SettingsLink("通知与提醒","考试、核账、上课与待办提醒"){onNavigate("reminders")};SettingsLink("照片与清理","照片库、存储用量与保留期限"){onNavigate("media")};SettingsLink("健康资料","尿酸、体重、饮食限制与医生建议"){onNavigate("health")}}
             Section("数据") {SettingsLink("备份与导出","加密备份、流水与课表"){onNavigate("backup")};SettingsLink("运行日志","API 请求、切换和错误诊断"){onNavigate("logs")};SettingsLink("关于素日",version){onNavigate("about")}}
         } else {
             when(subsection){
                 "ai" -> {
-                    Section("AI 服务","密钥加密保存在此手机；请求失败会按配置列表顺序切换到下一个，并跳过未填写密钥的配置。") {
+                    Section("AI 服务","密钥加密保存在此手机；默认只使用选中配置的模型。开启跨配置备用后，请求内容可能转发给其他服务商。") {
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                            Text("允许跨配置备用",Modifier.weight(1f))
+                            Switch(s.settings.allowApiFallback,{ enabled->run { execute(operation("settings.update",values=args("allowApiFallback" to enabled))) } })
+                        }
                         if(s.profiles.isEmpty())Text("尚未配置 API。点击“＋ API 配置”后，Base URL 和模型会以浅色提示显示，可直接输入。")
                         s.profiles.forEach{p->Text(p.name,style=MaterialTheme.typography.titleSmall);Text("${p.baseUrl}\n文本 ${listOf(p.textModel).plus(p.textModels).filter{it.isNotBlank()}.joinToString(" → ")} · 图片 ${listOf(p.imageModel).plus(p.imageModels).filter{it.isNotBlank()}.joinToString(" → ")} · 思考 ${reasoningOptions.firstOrNull{it.first==p.reasoningEffort}?.second ?: "跟随服务端默认"}",style=MaterialTheme.typography.bodySmall);Text(if(p.testedAt==null)"尚未检测能力" else "图片 ${if(p.supportsImages)"支持" else "未通过"} · 工具 ${if(p.supportsTools)"支持" else "未通过"} · JSON ${if(p.supportsJson)"支持" else "未通过"}",style=MaterialTheme.typography.labelSmall);ActionRow("编辑" to {edit(profileEditor(context,p))},"检测连接" to {run{val tested=ApiClient(context).probe(p);repository.update{it.copy(profiles=it.profiles.map{old->if(old.id==tested.id)tested else old})};"能力检测完成"}});HorizontalDivider()}
                         TextButton(onClick={edit(profileEditor(context))}){Text("＋ API 配置")}
@@ -58,6 +63,7 @@ import kotlinx.serialization.json.*
                 "timetable" -> Section("学期与作息","${activeSemesterName(s)} · ${s.settings.semesterStart} · ${s.settings.semesterWeeks} 周") {Choice("当前学期",s.settings.activeSemesterId,semesterOptions(s),{id->if(id!=s.settings.activeSemesterId)run{execute(operation("semester.switch",values=args("semesterId" to id)))}});ActionRow("学期 / 作息" to {edit(semesterEditor(s,execute))},"重命名学期" to {edit(semesterRenameEditor(s,execute))},"新建学期" to {edit(newSemesterEditor(s,execute))});TextButton(onClick={appearanceOpen=true}){Text("当前学期显示设置")};Text("新建学期会保留旧课程并继承显示设置；账本和待办继续共用。")}
                 "reminders" -> Section("提醒状态",status) {
                     ActionRow("检查状态" to {run{status=SystemCoordinator(context).status();"提醒状态已更新"}},"测试通知" to {run{SystemCoordinator(context).testNotification();status=SystemCoordinator(context).status();"请查看系统通知和投递状态"}})
+                    ActionRow("1 分钟后测试" to {run{SystemCoordinator(context).scheduleProbe(1).also {status=SystemCoordinator(context).status()}}},"5 分钟息屏测试" to {run{SystemCoordinator(context).scheduleProbe(5).also {status=SystemCoordinator(context).status()}}})
                     ActionRow("允许通知" to requestNotifications,"精确提醒" to requestExact,"电池设置" to requestBattery)
                     TextButton(onClick={edit(Editor("核账与课前提醒",listOf(Input("nightly","晚间核账",s.settings.nightlyReminder.toString(),type="bool"),Input("time","核账时间 HH:mm",s.settings.nightlyTime,required=true),Input("minutes","课前分钟（-1关闭）",s.settings.courseReminderMinutes.toString(),required=true)),save={v->val minutes=v.text("minutes").toInt();require(minutes in -1..1440);execute(operation("settings.update",values=args("nightlyReminder" to v.text("nightly").toBoolean(),"nightlyTime" to v.text("time"),"courseReminderMinutes" to minutes)))}))}){Text("编辑提醒时间")}
                     Text("本地提醒不等待 AI。精确权限关闭后可能延迟；关机或强制停止后请重新打开检查。",style=MaterialTheme.typography.bodySmall)

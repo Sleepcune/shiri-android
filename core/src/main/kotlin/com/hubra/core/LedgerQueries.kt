@@ -2,7 +2,7 @@ package com.hubra.core
 
 import java.time.LocalDate
 
-data class LedgerFilter(val accountId:String?=null,val startDate:LocalDate,val endDate:LocalDate,val category:String?=null,val search:String="")
+data class LedgerFilter(val accountId:String?=null,val startDate:LocalDate,val endDate:LocalDate,val category:String?=null,val search:String="",val terms:List<String> = emptyList())
 data class CategoryTotal(val category:String,val expenseCents:Long,val refundCents:Long,val netCents:Long,val share:Float)
 data class LedgerSummary(val records:List<Transaction>,val expenseCents:Long,val refundCents:Long,val netCents:Long,val categories:List<CategoryTotal>)
 
@@ -13,9 +13,18 @@ object LedgerQueries {
     }
     fun summary(state:AppState,filter:LedgerFilter):LedgerSummary {
         require(filter.startDate<=filter.endDate){"起始日期不能晚于结束日期"}
+        val originalById = if (filter.terms.isEmpty()) emptyMap() else state.transactions
+            .filter { !it.deleted && it.type=="expense" }.associateBy { it.id }
+        fun matches(item:Transaction):Boolean {
+            if(filter.terms.isEmpty()) return true
+            val original=if(item.type=="refund") originalById[item.relatedId] else null
+            return filter.terms.any { term -> term.isNotBlank() &&
+                (item.category.contains(term,true) || item.note.contains(term,true) ||
+                 original?.note?.contains(term,true)==true || original?.category?.contains(term,true)==true) }
+        }
         val records=state.transactions.filter { record ->
             val day=runCatching{LocalDate.parse(record.date)}.getOrNull()
-            !record.deleted && day!=null && day>=filter.startDate && day<=filter.endDate &&
+            !record.deleted && matches(record) && day!=null && day>=filter.startDate && day<=filter.endDate &&
                 (filter.accountId==null || record.accountId==filter.accountId || record.type=="transfer" && record.toAccountId==filter.accountId) &&
                 (filter.category==null || record.type in setOf("expense","refund") && category(state,record)==filter.category) &&
                 (filter.search.isBlank() || record.note.contains(filter.search.trim(),ignoreCase=true) || category(state,record).contains(filter.search.trim(),ignoreCase=true))

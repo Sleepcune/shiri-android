@@ -18,23 +18,23 @@ class HubraUiTest {
     @Test fun fourPagesAreUsableAndColdStartDoesNotFocusInput() {
         compose.onNodeWithTag("chat.input").assertExists().assertIsNotFocused()
         compose.onNodeWithTag("nav.ledger").performClick()
-        compose.onNodeWithText("记一笔").performClick()
+        compose.onNodeWithText("记一笔").performScrollTo().performClick()
         compose.onNodeWithText("金额（元）",useUnmergedTree=true).assertExists()
-        compose.onNodeWithText("取消").performClick()
+        compose.onNodeWithText("取消").performScrollTo().performClick()
         compose.onNodeWithTag("nav.timetable").performClick()
         compose.onNodeWithTag("nav.tasks").performClick()
         compose.onNodeWithTag("nav.chat").performClick()
         compose.onNodeWithTag("chat.input").assertExists()
         compose.onNodeWithContentDescription("设置").performClick()
-        compose.onNodeWithText("使用与显示").assertExists()
+        compose.onNodeWithTag("settings.index").assertExists()
     }
     @Test fun systemBackFromNestedSettingsReturnsToPreviousTabThenChat() {
         compose.onNodeWithTag("nav.ledger").performClick()
         compose.onNodeWithContentDescription("设置").performClick()
-        compose.onNode(hasText("备份与导出") and hasClickAction()).performClick()
+        compose.onNode(hasText("备份与导出") and hasClickAction()).performScrollTo().performClick()
         compose.onNodeWithText("完整恢复").assertExists()
         pressBack()
-        compose.onNodeWithText("使用与显示").assertExists()
+        compose.onNodeWithTag("settings.index").assertExists()
         pressBack()
         compose.onNodeWithTag("nav.ledger").assertIsSelected()
         pressBack()
@@ -52,7 +52,7 @@ class HubraUiTest {
     @Test fun logsScreenOpensWithoutLeavingTheApp() {
         compose.onNodeWithContentDescription("设置").performClick()
         compose.onNode(hasText("运行日志") and hasClickAction()).performClick()
-        compose.onNodeWithText("运行日志").assertExists()
+        compose.onAllNodesWithText("运行日志").onFirst().assertExists()
     }
 
     @Test fun sendingTextKeepsTheUserMessageVisibleImmediately() {
@@ -61,13 +61,13 @@ class HubraUiTest {
         compose.onNodeWithText("界面回归测试").assertExists()
     }
 
-    @Test fun imeSendKeepsTheUserMessageVisibleImmediately() {
-        compose.onNodeWithTag("chat.input").performClick()
-        compose.onNodeWithTag("chat.input").performTextInput("ime_send_regression")
-        compose.onNodeWithTag("chat.input").performKeyInput { pressKey(Key.Enter) }
-        compose.waitUntil(timeoutMillis=5_000) {
-            compose.onAllNodesWithText("ime_send_regression").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithText("ime_send_regression").assertExists()
+    @Test fun enterAddsNewlineAndButtonSendsBothLines() {
+        val input = compose.onNodeWithTag("chat.input")
+        input.performClick().performTextInput("第一行")
+        input.performKeyInput { pressKey(Key.Enter) }
+        input.performTextInput("第二行")
+        input.assertTextContains("第一行\n第二行")
+        compose.onNodeWithContentDescription("发送").performClick()
+        compose.onNodeWithText("第一行\n第二行").assertExists()
     }
 }

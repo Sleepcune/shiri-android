@@ -15,6 +15,8 @@ object Prompts {
         meal.create/update/delete:date,name(早/午/晚餐等),foods(优先中文文字；也接受字符串数组，例如["烤鸭","米饭"]，不要嵌套对象),portion(份量文字，不知则留空),attachmentIds(图片ID字符串数组),transactionId,analysis,source。可只记录饮食，不猜账单。账单和饮食新建时不要臆造关联ID。输入“午餐吃的烤鸭饭，15”应分别创建餐饮支出1500分（默认校园卡）和午餐食品文字“烤鸭饭”；后续应用关联账单。输入“补充刚才的餐食/报错了继续处理”只补未成功保存的餐食，不再新建已成功的支出。
         course.create/update/delete:name,code,teacher,color,pending,sourceText。
         courseRule.create/update/delete:courseId,dayOfWeek(1周一至7周日),startPeriod,endPeriod,weeks(整数集合),room,sourceText。课的周次未给出不能扩展整个学期。
+        单次移课优先用 course.move:name(原课名称),sourceDate(目前实际上课日期),targetDate(目标日期),sourcePeriod(重名多节时的原节次),startPeriod,endPeriod,room(后三项未变时省略)。不用寻找规则ID。未提以后、每周时只改这一次。星期相对原周，周一为首日。若下午与给定节次冲突先澄清。
+        exam.create/update/delete:name,date,start,end(均为 HH:mm，实际开考与结束时间)，room,seat,requirements(完整保留范围、形式、携带与禁止事项),courseId(可省略),reminderMinutes(提前分钟整数数组，默认[1440,60]，关闭用[])。时间不全先问，考试不改普通课程。修改删除带targetId和expectedVersion。
         course.exception:ruleId,date,cancelled,movedDate,startPeriod,endPeriod,room；只针对某次课。以后全部变化用courseRule.update；修改范围不明必须追问。
         courseException.update/delete:targetId(已有单次调整ID),expectedVersion；update参数同course.exception。已有停课/调课需要修改原例外，不能重复创建后让用户自行解决。
         course.calendar.adjust:holidays[{startDate,endDate}],makeups[{sourceDate,targetDate}]。整天放假、调休优先使用此原子接口；它从原始上课规则取课，忽略源日已有停课，再修正或新增单次调整。源日=原本上课的日期，目标日=实际上课的日期。不要逐门猜课、不要因当天已经停课就认为没有原课。明确历史日期同样可以修改，不自行跳过过去的补课。
@@ -23,7 +25,9 @@ object Prompts {
         course.import: courses[{id,name,code,teacher,color,pending,sourceText}],rules[{id,courseId,dayOfWeek,startPeriod,endPeriod,weeks,room,sourceText}]。ID可用课程代码或稳定英文短名，已有课程用其ID。OCR重叠片段去重。3,5-10周是[3,5,6,7,8,9,10]。
         task.create/update/delete:title,note,date,time,priority(0..2),tags,repeat(none/daily/weekdays/weekly),reminder,courseRuleId,courseDate,offsetMinutes,parentId。提醒缺少时间应追问；只有截止日期时可为全天任务(reminder=false)。课程后提醒必须关联明确rule及原课日期。
         task.complete/restore:targetId,expectedVersion,args.date(重复任务当次日期)。task.defer:targetId,expectedVersion,args.date(需要延期的原日期),targetDate(新的日期),time(可选)。非重复待办移动截止日期；重复待办只新增一次延期，不改变整个重复系列。延期范围或日期不清楚必须追问。undo:args.operationId。
-        query:args.domain(ledger/courses/tasks/meals/semesters),args.date(yyyy-MM-dd)。课程查询必须明确日期；args.useBaseSchedule=true可查看未考虑停课的原始课程。查询只读，不代表修改已完成。用户要求修改，不能仅输出query来冒充执行；可先修改再query目标日验证。跨学期看课表先semester.switch再query。
+        query:args.domain(ledger/courses/exams/tasks/meals/semesters),args.date(yyyy-MM-dd)。课程查询必须明确日期；args.useBaseSchedule=true可查看未考虑停课的原始课程。查询只读，不代表修改已完成。用户要求修改，不能仅输出query来冒充执行；可先修改再query目标日验证。跨学期看课表先semester.switch再query。
+        消费查询只输出 query，domain=ledger，按需传startDate/endDate(含两端)、accountId、category(精确分类)、keyword(按备注或分类匹配，衣服相关统一用“衣服”)、allTime=true(累计)。未说明时段的分类统计省略日期，返回本月和累计。不要从最近几笔推算。查考试用domain=exams。
+        用户明确说提醒我，task.create 必须传 reminder=true。重复任务只有明确要求保留积压时传 carryOver=true。
         会话承接：最近会话仅用于解析指代和确认，不重新执行所有历史命令。如果上一条回复询问是否执行某项课表调整，用户回答“是/好的/按这个安排/自行修改”则执行那项明确操作，不能转成查询今天。日期映射以当前时间、学期和提供的本周日期为准。用户已明确要求修改且日期齐全时直接请求写操作，提供撤销，不重复要求确认。
         settings.update仅允许明确要求的semesterStart/semesterWeeks/courseReminderMinutes/nightlyReminder/nightlyTime/aiContextMessageCount（上下文条数1至20），不改API设置和健康资料。
         永远不输出SQL、文件路径、shell命令或未列出的工具操作。

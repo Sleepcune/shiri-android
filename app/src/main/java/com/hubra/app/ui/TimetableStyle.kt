@@ -54,11 +54,9 @@ object TimetableStyle {
     fun background(configured: String, themeBackground: Color): Color =
         if (configured.trim().uppercase() in defaultPapers) themeBackground else parseHex(configured) ?: themeBackground
 
-    /** 标题与副标题：本周显示今天的日期与“第N周 周X”；其他周显示日期范围与“第N周”。 */
-    fun header(monday: LocalDate, week: Int, today: LocalDate): Pair<String, String> {
-        val sunday = monday.plusDays(6)
-        return if (!today.isBefore(monday) && !today.isAfter(sunday))
-            "${today.year}/${today.monthValue}/${today.dayOfMonth}" to "第${week}周 周${"一二三四五六日"[today.dayOfWeek.value - 1]}"
-        else "${monday.monthValue}/${monday.dayOfMonth} – ${sunday.monthValue}/${sunday.dayOfMonth}" to "第${week}周"
+    fun range(monday: LocalDate): String {
+        val sunday=monday.plusDays(6)
+        val year=if (monday.year==sunday.year) "" else "${sunday.year}/"
+        return "${monday.year}/${monday.monthValue}/${monday.dayOfMonth} – $year${sunday.monthValue}/${sunday.dayOfMonth}"
     }
 }

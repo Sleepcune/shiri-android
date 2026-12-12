@@ -16,6 +16,8 @@ object ReminderReschedule {
         if(value.kind=="refresh" || !ReminderPlan.isCurrent(state,value))return false
         val zone=ZoneId.of(state.settings.timezone)
         if(value.at.atZone(zone).toLocalDate()!=now.atZone(zone).toLocalDate())return false
+        if(value.kind=="probe") return now <= value.at.plusSeconds(3600)
+        if(value.kind=="exam") return state.exams.any { !it.deleted && value.key=="exam:${it.id}:${value.key.substringAfterLast(':')}" && now<it.endAt(zone) }
         if(value.kind=="course") {
             val course=ReminderPlan.courseOccurrence(state,value)?:return false
             return now<LocalDate.parse(course.date).atTime(LocalTime.parse(course.end)).atZone(zone).toInstant()

@@ -58,8 +58,8 @@ class WidgetCompactActionTest {
             var seen = false
             override fun onStartActivity(intent: android.content.Intent?): Instrumentation.ActivityResult? {
                 if (intent?.component?.className == "com.hubra.app.MainActivity") {
-                    assertEquals("chat", intent.getStringExtra("page"))
-                    assertEquals("add", intent.getStringExtra("action"))
+                    assertEquals("ledger", intent.getStringExtra("page"))
+                    assertEquals("add_transaction", intent.getStringExtra("action"))
                     seen = true
                     return Instrumentation.ActivityResult(android.app.Activity.RESULT_CANCELED, null)
                 }
@@ -95,8 +95,8 @@ class WidgetCompactActionTest {
                 if (actual == null) delay(150)
             }
             assertNotNull("Quick Entry did not open MainActivity", actual)
-            assertEquals("chat", actual!!.getStringExtra("page"))
-            assertEquals("add", actual!!.getStringExtra("action"))
+            assertEquals("ledger", actual!!.getStringExtra("page"))
+            assertEquals("add_transaction", actual!!.getStringExtra("action"))
         } finally { instrumentation.removeMonitor(monitor) }
     }
 }

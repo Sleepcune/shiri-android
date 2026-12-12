@@ -5,10 +5,19 @@ val signingFile = rootProject.file("signing.properties")
 val signing = Properties().apply { if (signingFile.exists()) signingFile.inputStream().use { load(it) } }
 android {
     namespace = "com.hubra.app"
+    defaultConfig { manifestPlaceholders["suriLabel"] = "@string/app_name" }
     compileSdk = 35
-    defaultConfig { applicationId = "com.hubra.app"; minSdk = 26; targetSdk = 35; versionCode = 12; versionName = "0.5.4"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
+    defaultConfig { applicationId = "com.hubra.app"; minSdk = 26; targetSdk = 35; versionCode = 13; versionName = "0.6.0"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
     signingConfigs { if (signingFile.exists()) create("personal") { storeFile = rootProject.file(signing.getProperty("storeFile")); storePassword = signing.getProperty("storePassword"); keyAlias = signing.getProperty("keyAlias"); keyPassword = signing.getProperty("keyPassword") } }
-    buildTypes { release { isMinifyEnabled = false; if (signingFile.exists()) signingConfig = signingConfigs.getByName("personal") } }
+    buildTypes {
+        debug {
+            if (providers.gradleProperty("suriPreview").orNull == "true") {
+                applicationIdSuffix = ".preview"
+                versionNameSuffix = "-preview"
+                manifestPlaceholders["suriLabel"] = "素日预览"
+            }
+        }
+        release { isMinifyEnabled = false; if (signingFile.exists()) signingConfig = signingConfigs.getByName("personal") } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }

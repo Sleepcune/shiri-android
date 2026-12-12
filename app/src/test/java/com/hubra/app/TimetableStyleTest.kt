@@ -44,10 +44,8 @@ class TimetableStyleTest {
         assertEquals(Color(0xFF203040), TimetableStyle.background("#203040", darkBg))
     }
 
-    @Test fun headerShowsTodayOnCurrentWeekAndRangeOtherwise() {
-        val today = LocalDate.of(2026, 11, 6)
-        val monday = LocalDate.of(2026, 11, 2)
-        assertEquals("2026/11/6" to "第11周 周五", TimetableStyle.header(monday, week = 11, today = today))
-        assertEquals("11/9 – 11/15" to "第12周", TimetableStyle.header(monday.plusWeeks(1), week = 12, today = today))
+    @Test fun weekRangeFitsOneLineAndIncludesCrossYear() {
+        assertEquals("2026/12/21 – 12/27",TimetableStyle.range(LocalDate.parse("2026-12-21")))
+        assertEquals("2026/12/28 – 2027/1/3",TimetableStyle.range(LocalDate.parse("2026-12-28")))
     }
 }

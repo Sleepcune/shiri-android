@@ -88,8 +88,18 @@ object ReminderPlan {
         val actualDate=reminder.at.plusSeconds(state.settings.courseReminderMinutes*60L).atZone(ZoneId.of(state.settings.timezone)).toLocalDate()
         return CoreFunctions.occurrences(state,actualDate).firstOrNull{"course:${it.id}"==reminder.key && !it.pending}
     }
+    private fun examReminders(state: AppState): List<ScheduledReminder> {
+        val zone=ZoneId.of(state.settings.timezone)
+        return state.exams.filterNot { it.deleted }.flatMap { exam ->
+            exam.reminderMinutes.map { minutes ->
+                ScheduledReminder("exam:${exam.id}:$minutes",exam.startAt(zone).minusSeconds(minutes*60L),
+                    "exam","考试 · ${exam.name}",exam.details(),"timetable")
+            }
+        }
+    }
     fun isCurrent(state: AppState, reminder: ScheduledReminder): Boolean {
-        if (reminder.kind == "refresh") return true
+        if (reminder.kind == "refresh" || reminder.kind == "probe") return true
+        if (reminder.kind == "exam") return examReminders(state).any { it==reminder }
         val zone = ZoneId.of(state.settings.timezone)
         if (reminder.kind == "nightly") return state.settings.nightlyReminder &&
             reminder.at.atZone(zone).toLocalTime() == LocalTime.parse(state.settings.nightlyTime)
@@ -119,6 +129,7 @@ object ReminderPlan {
             if (next <= now) next = today.plusDays(1).atTime(LocalTime.parse(state.settings.nightlyTime)).atZone(zone).toInstant()
             reminders += ScheduledReminder("nightly:$next", next, "nightly", "晚间核账", "核对今天的支出和账户余额", "ledger")
         }
+        reminders += examReminders(state).filter { it.at > now && it.at < today.plusDays(8).atStartOfDay(zone).toInstant() }
         for (offset in 0L..7L) {
             val date = today.plusDays(offset)
             CoreFunctions.occurrences(state, date).filter { !it.pending }.forEach { course ->

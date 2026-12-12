@@ -96,8 +96,12 @@ object CoreFunctions {
         val due=LocalDateTime.parse("${linked.date}T${linked.end}").plusMinutes(task.offsetMinutes.toLong())
         return TaskOccurrence(task,due.toLocalDate().toString(),due.toLocalTime().toString(),task.completed)
     }
-    fun tasksForDate(state: AppState, date: LocalDate): List<TaskOccurrence> = state.tasks.filter{!it.deleted}.mapNotNull { task ->
-        val resolved=taskOccurrence(state,task)?:return@mapNotNull null
+    fun tasksForDate(state: AppState, date: LocalDate): List<TaskOccurrence> =
+        state.tasks.mapNotNull { occurrenceOn(state,it,date) }
+            .sortedWith(compareBy<TaskOccurrence>{it.completed}.thenBy{it.time?:"23:59"}.thenByDescending{it.task.priority})
+
+    fun occurrenceOn(state: AppState, task: Task, date: LocalDate): TaskOccurrence? {
+        val resolved=taskOccurrence(state,task)?:return null
         val due=resolved.date?.let(LocalDate::parse)
         val time=resolved.time
         fun applies(day: LocalDate): Boolean = if(due==null) true else when(task.repeat) {
@@ -110,36 +114,37 @@ object CoreFunctions {
             .map { it to LocalDate.parse(it.sourceDate) }.firstOrNull { applies(it.second) }
         val movedOut = state.taskDeferrals.any { !it.deleted && it.taskId==task.id && it.sourceDate==date.toString() && it.targetDate!=date.toString() && applies(date) }
         val shouldShow = movedIn != null || (applies(date) && !movedOut)
-        if(!shouldShow) null else TaskOccurrence(task,if(due==null)null else date.toString(),movedIn?.first?.targetTime ?: time, if(task.repeat=="none")task.completed else state.taskCompletions.any{it.taskId==task.id && it.date==date.toString()})
-    }.sortedWith(compareBy<TaskOccurrence>{it.completed}.thenBy{it.time?:"23:59"}.thenByDescending{it.task.priority})
+        return if(!shouldShow) null else TaskOccurrence(task,if(due==null)null else date.toString(),movedIn?.first?.targetTime ?: time, if(task.repeat=="none")task.completed else state.taskCompletions.any{it.taskId==task.id && it.date==date.toString()})
+    }
 
-    /** Whether an unfinished task occurrence is before the supplied day. */
-    fun isTaskExpired(task: Task, today: LocalDate): Boolean {
-        if (task.deleted || task.completed) return false
-        val due = task.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return false
-        return when (task.repeat) {
-            "none" -> due < today
-            else -> due < today
+    /** An ordinary recurrence expires only until the next cycle. Never substitute another date. */
+    fun expiredTasks(state: AppState, today: LocalDate): List<TaskOccurrence> = buildList {
+        for (task in state.tasks) {
+            val base = taskOccurrence(state, task) ?: continue
+            val start = base.date?.let(LocalDate::parse) ?: continue
+            if (task.repeat == "none") {
+                if (start < today && !base.completed) add(base)
+                continue
+            }
+            if (start >= today) continue
+            val step = if (task.repeat == "weekly") 7L else 1L
+            val elapsed = today.toEpochDay() - start.toEpochDay()
+            var day = start.plusDays(elapsed / step * step)
+            if (task.repeat == "weekdays") while (day.dayOfWeek.value > 5) day = day.minusDays(1)
+            val dates = mutableSetOf<LocalDate>()
+            while (day >= start) {
+                if (day < today && (task.repeat != "weekdays" || day.dayOfWeek.value <= 5)) dates.add(day)
+                if (!task.carryOver) break
+                day = day.minusDays(step)
+            }
+            // A deliberately postponed instance stays actionable until the next regular date.
+            state.taskDeferrals.filter { !it.deleted && it.taskId == task.id }.forEach {
+                val target = LocalDate.parse(it.targetDate)
+                if (target < today && (task.carryOver || target > day)) dates.add(target)
+            }
+            dates.mapNotNull { occurrenceOn(state,task,it) }.filterNot { it.completed }.forEach { add(it) }
         }
     }
-    fun isTaskExpired(state: AppState, task: Task, today: LocalDate): Boolean {
-        if (task.deleted) return false
-        val due = taskOccurrence(state, task)?.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return false
-        if (due >= today) return false
-        if (task.repeat == "none") return !task.completed
-        var day = due
-        while (day < today) {
-            val occurrence = tasksForDate(state, day).firstOrNull { it.task.id == task.id }
-            if (occurrence != null && !occurrence.completed) return true
-            day = day.plusDays(1)
-        }
-        return false
-    }
-    fun isExpiredTask(state: AppState, task: Task, today: LocalDate): Boolean = isTaskExpired(state, task, today)
-    fun isExpired(task: Task, today: LocalDate): Boolean = isTaskExpired(task, today)
-    fun expiredTasks(state: AppState, today: LocalDate): List<TaskOccurrence> = state.tasks.filter { isTaskExpired(state, it, today) }
-        .mapNotNull { task -> taskOccurrence(state, task)?.let { it.copy(date = it.date ?: task.date) } }
-    fun overdueTasks(state: AppState, today: LocalDate): List<TaskOccurrence> = expiredTasks(state, today)
 
     /** Sum the current balances of accounts which have an initialized opening balance. */
     fun initializedAccountTotal(state: AppState): Long = state.accounts.filter { it.initialCents != null }

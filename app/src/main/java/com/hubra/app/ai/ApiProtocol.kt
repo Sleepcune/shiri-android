@@ -9,10 +9,11 @@ object ApiProtocol {
         if(mode=="course" && kind=="course.import")JsonObject(args.filterKeys { it in setOf("courses","rules") })else args
     fun permitsInMode(mode:String,kind:String):Boolean = when(mode) {
         "course" -> kind in setOf("course.import","course.create","courseRule.create","query")
+        "exam" -> kind in setOf("exam.create","query")
         "meal" -> kind in setOf("meal.create","query")
         else -> kind in allowedKinds
     }
-    val allowedKinds = setOf("semester.create","semester.switch","account.initialize","transaction.create","transaction.update","transaction.delete","reconciliation.create","account.calibrate",
+    val allowedKinds = setOf("exam.create","exam.update","exam.delete","course.move","semester.create","semester.switch","account.initialize","transaction.create","transaction.update","transaction.delete","reconciliation.create","account.calibrate",
         "accountRule.create","accountRule.update","accountRule.delete","meal.create","meal.update","meal.delete","course.create","course.update","course.delete",
         "courseRule.create","courseRule.update","courseRule.delete","course.exception","courseException.update","courseException.delete","course.import","course.calendar.adjust","course.day.copy",
         "task.create","task.update","task.delete","task.defer","task.complete","task.restore","semester.update","settings.update","undo","query")

@@ -10,8 +10,8 @@ private class Conflict(message: String): IllegalArgumentException(message)
 
 object DomainEngine {
     private val json=HubraJson.json
-    private val collections=listOf("accounts","transactions","meals","courses","courseRules","courseExceptions","tasks","taskCompletions","taskDeferrals","reconciliations","accountRules","profiles","semesters")
-    private val createKinds=setOf("transaction.create","meal.create","course.create","courseRule.create","task.create","accountRule.create","course.exception","reconciliation.create","semester.create")
+    private val collections=listOf("accounts","transactions","meals","courses","courseRules","courseExceptions","tasks","taskCompletions","taskDeferrals","reconciliations","accountRules","profiles","semesters","exams")
+    private val createKinds=setOf("exam.create","transaction.create","meal.create","course.create","courseRule.create","task.create","accountRule.create","course.exception","reconciliation.create","semester.create")
     fun apply(state: AppState, operation: Operation, now: Instant): Transition {
         val normalized=CoreFunctions.normalizeSemesters(state)
         if(normalized!=state)return apply(normalized,operation,now)
@@ -50,7 +50,7 @@ object DomainEngine {
         fun dirtyTransaction(t:Transaction)=dirty(t.date,setOfNotNull(t.accountId,t.toAccountId),t.createdAt)
         try {
             require(operation.id.isNotBlank()){"操作ID不能为空"}
-            if(operation.kind.startsWith("course.") || operation.kind.startsWith("courseRule.") || operation.kind.startsWith("courseException.")) {
+            if(operation.kind.startsWith("exam.") || operation.kind.startsWith("course.") || operation.kind.startsWith("courseRule.") || operation.kind.startsWith("courseException.")) {
                 val expectedSemester=a.string("semesterId")
                 if(expectedSemester!=null && expectedSemester!=s.settings.activeSemesterId)throw Conflict("当前学期已切换，请重新查看后操作课程")
             }
@@ -135,7 +135,23 @@ object DomainEngine {
                     val item=CourseException(old?.id?:id(),a.string("ruleId")?:old?.ruleId?:throw Clarification("请选择上课规则"),a.string("date")?:old?.date?:throw Clarification("请说明哪天的课"),
                         a.bool("cancelled")?:old?.cancelled?:false,a.nullableString("movedDate",old?.movedDate),a.nullableInt("startPeriod",old?.startPeriod),a.nullableInt("endPeriod",old?.endPeriod),a.nullableString("room",old?.room),(old?.version?:0)+1,operation.kind.endsWith("delete"))
                     validateException(s,item)
-                    val exceptionCourseId=s.courseRules.single{it.id==item.ruleId}.courseId
+                    val affectedRule=s.courseRules.single{it.id==item.ruleId}
+                    val exceptionCourseId=affectedRule.courseId
+                    a.long("ruleVersion")?.let { if(it!=affectedRule.version) throw Conflict("原课表已改变，请重新确认") }
+                    a.string("moveFrom")?.let { source ->
+                        val day=LocalDate.parse(item.movedDate)
+                        val start=item.startPeriod ?: affectedRule.startPeriod
+                        val end=item.endPeriod ?: affectedRule.endPeriod
+                        val name=s.courses.single { it.id==exceptionCourseId }.name
+                        val overlaps=CoreFunctions.occurrences(s,day).filter { it.id!="${item.ruleId}:${item.date}" &&
+                            it.startPeriod<=end && it.endPeriod>=start }.map { it.name }
+                        val begin=s.settings.periods.single { it.number==start }.start
+                        val finish=s.settings.periods.single { it.number==end }.end
+                        val exams=s.exams.filter { !it.deleted && it.date==day.toString() && it.start<finish && begin<it.end }.map { it.name+"考试" }
+                        val preview="$name · $source → $day 第$start–${end}节 ${item.room.orEmpty()}"
+                        if(overlaps.isNotEmpty() || exams.isNotEmpty()) throw Conflict("$preview 与 ${(overlaps+exams).joinToString()} 冲突，未改动。可换时间或在课表手动确认。")
+                        message="已单次调整 $preview"
+                    }
                     require(s.courses.any{it.id==exceptionCourseId && it.semesterId==s.settings.activeSemesterId}){"请先切换课程所属学期"}
                     require(item.deleted || s.courseExceptions.none{it.id!=item.id && !it.deleted && it.ruleId==item.ruleId && it.date==item.date}){"该次课程已有调整，请修改已有记录"}
                     s=s.copy(courseExceptions=if(old==null)s.courseExceptions+item else s.courseExceptions.replace(old.id){item})
@@ -201,6 +217,28 @@ object DomainEngine {
                     }
                     message="已导入课程和调课记录，重复内容已跳过"
                 }
+                "exam.create", "exam.update", "exam.delete" -> {
+                    val old=s.currentExams().firstOrNull { it.id==target }
+                    if(operation.kind!="exam.create") {
+                        if(old==null) throw Clarification("请明确要修改的考试")
+                        version(old.version)
+                    }
+                    val offsets=a["reminderMinutes"]?.let { json.decodeFromJsonElement<List<Int>>(it).distinct().sortedDescending() }
+                    val item=Exam(old?.id ?: id(),s.settings.activeSemesterId,
+                        a.string("name")?.trim() ?: old?.name ?: throw Clarification("请补充考试科目"),
+                        a.string("date") ?: old?.date ?: throw Clarification("请补充考试日期"),
+                        a.string("start") ?: old?.start ?: throw Clarification("请补充开考时间"),
+                        a.string("end") ?: old?.end ?: throw Clarification("请补充结束时间"),
+                        a.string("room") ?: old?.room.orEmpty(),a.string("seat") ?: old?.seat.orEmpty(),
+                        a.string("requirements") ?: old?.requirements.orEmpty(),a.nullableString("courseId",old?.courseId),
+                        offsets ?: old?.reminderMinutes ?: listOf(1440,60),(old?.version?:0)+1,operation.kind=="exam.delete")
+                    item.validate(s)
+                    require(item.deleted || s.currentExams().none { it.id!=item.id && it.name==item.name && it.date==item.date && it.start==item.start }) { "已有同科目同时间考试，请编辑原安排" }
+                    val overlaps=item.conflicts(s)
+                    s=s.copy(exams=if(old==null)s.exams+item else s.exams.replace(old.id){item})
+                    message=if(item.deleted) "已删除考试" else "${item.name} · ${item.details()}" +
+                        if(overlaps.isEmpty()) "" else "\n时间重叠：${overlaps.joinToString()}"
+                }
                 "task.create","task.update","task.delete" -> {
                     val old=s.tasks.firstOrNull{it.id==target && !it.deleted}
                     if(operation.kind!="task.create"){if(old==null)throw Clarification("请明确待办");version(old.version)}
@@ -215,8 +253,13 @@ object DomainEngine {
                     require(repeat=="none" || d!=null){"重复待办需要开始日期"};require(title.isNotBlank()){"待办不能为空"}
                     val parent=a.nullableString("parentId",old?.parentId)
                     if(parent!=null)require(s.tasks.any{it.id==parent && it.id!=target && !it.deleted && it.parentId==null}){"父任务不存在或不支持多层子任务"}
-                    val item=Task(old?.id?:id(),title,a.string("note")?:old?.note?:"",d,time,a.int("priority")?:old?.priority?:0,a.strings("tags")?:old?.tags?:emptyList(),repeat,reminder,linked,courseDate,a.int("offsetMinutes")?:old?.offsetMinutes?:0,parent,old?.completed?:false,(old?.version?:0)+1,operation.kind.endsWith("delete"))
+                    val item=Task(old?.id?:id(),title,a.string("note")?:old?.note?:"",d,time,a.int("priority")?:old?.priority?:0,a.strings("tags")?:old?.tags?:emptyList(),repeat,reminder,linked,courseDate,a.int("offsetMinutes")?:old?.offsetMinutes?:0,parent,old?.completed?:false,(old?.version?:0)+1,operation.kind.endsWith("delete"),a.bool("carryOver")?:old?.carryOver?:false)
                     s=s.copy(tasks=if(old==null)s.tasks+item else s.tasks.replace(old.id){item})
+                    if (reminder && !item.deleted) {
+                        val due = CoreFunctions.taskOccurrence(s,item)
+                        message = if (due?.time == null) "已保存，课程时间待确认，暂未安排提醒"
+                        else "已开启提醒 · ${due.date} ${due.time}（可在通知与提醒中检查计划）"
+                    }
                 }
                 "task.complete","task.restore" -> {
                     val task=s.tasks.firstOrNull{it.id==target && !it.deleted}?:throw Clarification("请明确待办");version(task.version)
@@ -242,9 +285,11 @@ object DomainEngine {
                         s=s.copy(tasks=s.tasks.replace(task.id) { task.copy(date=targetDate,time=targetTime ?: task.time,version=task.version+1) })
                     } else {
                         require(CoreFunctions.tasksForDate(s,LocalDate.parse(source)).any { it.task.id==task.id }) { "该日期没有这项重复待办" }
-                        val existing=s.taskDeferrals.filterNot { it.taskId==task.id && it.sourceDate==source }
-                        val deferral=TaskDeferral("${task.id}:$source",task.id,source,targetDate,targetTime,stamp)
-                        s=s.copy(taskDeferrals=existing+deferral)
+                        require(s.taskCompletions.none { it.taskId==task.id && it.date==source }) { "已完成的待办请先恢复" }
+                        val original = s.taskDeferrals.firstOrNull { !it.deleted && it.taskId==task.id && it.targetDate==source }?.sourceDate ?: source
+                        val existing=s.taskDeferrals.filterNot { it.taskId==task.id && it.sourceDate==original }
+                        val deferral=TaskDeferral("${task.id}:$original",task.id,original,targetDate,targetTime,stamp)
+                        s=s.copy(taskDeferrals=existing+deferral,tasks=s.tasks.replace(task.id){ task.copy(version=task.version+1) })
                     }
                     message="已延期待办"
                 }
@@ -326,10 +371,10 @@ object DomainEngine {
                     val references=mapOf(
                         "accounts" to mapOf("transactions" to listOf("accountId","toAccountId"),"accountRules" to listOf("accountId"),"reconciliations" to listOf("accountId")),
                         "transactions" to mapOf("transactions" to listOf("relatedId"),"meals" to listOf("transactionId")),
-                        "courses" to mapOf("courseRules" to listOf("courseId")),
+                        "courses" to mapOf("courseRules" to listOf("courseId"),"exams" to listOf("courseId")),
                         "courseRules" to mapOf("courseExceptions" to listOf("ruleId"),"tasks" to listOf("courseRuleId")),
                         "tasks" to mapOf("tasks" to listOf("parentId"),"taskCompletions" to listOf("taskId"),"taskDeferrals" to listOf("taskId"))
-                        ,"semesters" to mapOf("courses" to listOf("semesterId"))
+                        ,"semesters" to mapOf("courses" to listOf("semesterId"),"exams" to listOf("semesterId"))
                     )
                     record.changes.forEach { change ->
                         references[change.collection]?.forEach { (dependentCollection,fields) ->
@@ -365,7 +410,7 @@ object DomainEngine {
                 else -> throw IllegalArgumentException("不支持的操作：${operation.kind}")
             }
             // Reject identity collisions and overflow before a write becomes visible.
-            val serialized=json.encodeToJsonElement(s).jsonObject
+            val serialized=entityJson(s)
             collections.forEach { key ->
                 val ids=serialized[key]!!.jsonArray.map{it.jsonObject["id"]!!.jsonPrimitive.content}
                 require(ids.none{it.isBlank()} && ids.distinct().size==ids.size){"$key 的记录ID重复或为空"}
@@ -404,8 +449,12 @@ object DomainEngine {
             if(changed)report.copy(stale=true) else report
         }
     }
+    // Operation history already holds snapshots. Never encode it recursively to compare business data.
+    private fun entityJson(s:AppState)=json.encodeToJsonElement(s.copy(
+        operations=emptyList(),messages=emptyList(),reports=emptyList(),attachments=emptyList()
+    )).jsonObject
     private fun toEntities(s:AppState):Map<String,Map<String,String>> {
-        val obj=json.encodeToJsonElement(s).jsonObject
+        val obj=entityJson(s)
         return collections.associateWith{key->obj[key]!!.jsonArray.associate{it.jsonObject["id"]!!.jsonPrimitive.content to it.toString()}}+mapOf("settings" to mapOf("settings" to obj["settings"].toString()))
     }
     private fun diff(before:AppState,after:AppState):List<EntityChange> {

@@ -53,7 +53,7 @@ class NavigationStateTest {
     }
 
     @Test fun incompleteRecurringTaskHasAnExpiredOccurrenceAfterMissedDay() {
-        val state=InitialData.create().copy(tasks=listOf(Task("daily","喝水",date="2026-10-07",repeat="daily")))
+        val state=InitialData.create().copy(tasks=listOf(Task("daily","喝水",date="2026-10-07",repeat="daily",carryOver=true)))
         assertTrue(expiredTaskOccurrences(state,LocalDate.parse("2026-10-08")).any{it.task.id=="daily"})
     }
 

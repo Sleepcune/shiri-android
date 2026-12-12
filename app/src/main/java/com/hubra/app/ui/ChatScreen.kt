@@ -21,7 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -128,10 +128,13 @@ fun formatConversationForCopy(messages: List<Message>): String = messages
                 Row(verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     IconButton(onClick=pickImage,enabled=!busy){Icon(Icons.Outlined.AddPhotoAlternate,"添加图片",tint=MaterialTheme.colorScheme.onSurfaceVariant)}
                     OutlinedTextField(text,{text=it},modifier=Modifier.weight(1f).focusRequester(focus).onPreviewKeyEvent { event ->
-                        if(event.type==KeyEventType.KeyDown && event.key==Key.Enter) { submit(); true } else false
-                    }.testTag("chat.input"),placeholder={Text("记一笔，或安排今天…")},singleLine=true,enabled=!busy,shape=RoundedCornerShape(10.dp),
+                        if(event.key==Key.Enter && event.isCtrlPressed) {
+                            if(event.type==KeyEventType.KeyDown) submit()
+                            true
+                        } else false
+                    }.testTag("chat.input"),placeholder={Text("记一笔、查消费、调课…")},singleLine=false,maxLines=6,enabled=!busy,shape=RoundedCornerShape(10.dp),
                         colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surfaceVariant,focusedContainerColor=MaterialTheme.colorScheme.surface,disabledContainerColor=MaterialTheme.colorScheme.surfaceVariant,unfocusedBorderColor=MaterialTheme.colorScheme.surfaceVariant),
-                        keyboardOptions=KeyboardOptions(imeAction=ImeAction.Send),keyboardActions=KeyboardActions(onSend={submit()}))
+                        keyboardOptions=KeyboardOptions(imeAction=ImeAction.Default))
                     FilledIconButton(onClick=::submit,enabled=!busy && (text.isNotBlank() || attachmentId!=null)){if(busy)CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp)else Icon(Icons.AutoMirrored.Filled.Send,"发送")}
                 }
             }

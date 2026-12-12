@@ -49,7 +49,7 @@ import java.time.LocalDate
     }
     Page {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("账本",style=MaterialTheme.typography.headlineMedium);TextButton(onClick={more=true}){Text("更多 ···")}}
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("概览","流水","账户","饮食").forEach{label->FilterChip(section==label,{section=label},label={Text(label)})}}
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("概览","流水","账户","补记账","饮食").forEach{label->FilterChip(section==label,{section=label},label={Text(label)})}}
         if(section in listOf("概览","流水")) {
             Section("统计范围") {
                 Choice("账户",account,listOf("" to "全部账户")+accountOptions(s),{account=it})
@@ -62,6 +62,7 @@ import java.time.LocalDate
             }
         }
         when(section) {
+            "补记账" -> PaymentPanel(s,edit,execute,run,pickImage)
             "概览" -> {
                 Section("收支概览", "充值与转账单独记录，不重复计入消费。") {
                     Text(money(summary?.netCents),style=MaterialTheme.typography.headlineLarge)

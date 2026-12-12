@@ -8,7 +8,7 @@ data class OperationSummary(val title:String,val status:String,val fields:List<C
 /** Cards read the operation's snapshots rather than the current business object's mutable fields. */
 object OperationSummaries {
     private val metadata=setOf("id","version","createdAt","modifiedAt","source","sourceText","deleted","semesterId","courseId","ruleId","parentId","transactionId","relatedId","attachmentIds","activeSemesterId","timetableAppearances","lastExportAt","lastPhotoCleanupAt","lastPhotoCleanupCount","lastPhotoCleanupBytes")
-    private val labels=mapOf("title" to "标题","note" to "备注","date" to "日期","time" to "时间","priority" to "优先级","tags" to "标签","repeat" to "重复",
+    private val labels=mapOf("start" to "开始","end" to "结束","seat" to "座位","requirements" to "考试要求","reminderMinutes" to "提前分钟","carryOver" to "跨周期保留","allowApiFallback" to "跨配置备用","title" to "标题","note" to "备注","date" to "日期","time" to "时间","priority" to "优先级","tags" to "标签","repeat" to "重复",
         "reminder" to "提醒","courseDate" to "关联课程日期","offsetMinutes" to "课后间隔","completed" to "完成状态","name" to "名称","foods" to "菜品","portion" to "份量","analysis" to "饮食分析",
         "type" to "类型","accountId" to "账户","toAccountId" to "转入账户","amountCents" to "金额","category" to "分类","initialCents" to "初始余额","initialDate" to "生效日期",
         "actualCents" to "实际余额","predictedCents" to "推算余额","differenceCents" to "差额","cutoff" to "核账截止时间","stale" to "核账状态",
@@ -43,7 +43,7 @@ object OperationSummaries {
             "tasks"->content(obj,"title")?:"待办"
             "transactions"->content(obj,"note")?.takeIf{it.isNotBlank()}?:"流水"
             "meals"->content(obj,"name")?.takeIf{it.isNotBlank()}?:content(obj,"foods")?.take(24)?.takeIf{it.isNotBlank()}?:"餐食"
-            "courses","accounts","semesters","profiles"->content(obj,"name")?:"记录"
+            "exams","courses","accounts","semesters","profiles"->content(obj,"name")?:"记录"
             "courseRules"->"上课安排";"courseExceptions"->"单次调课";"reconciliations"->"账户核账";"settings"->"设置";"accountRules"->"默认账户规则";else->"记录"
         }
         val status=if(record.undone)"undone" else record.result.status

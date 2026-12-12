@@ -73,8 +73,27 @@ import kotlinx.serialization.json.*
     var imagePurpose by remember { mutableStateOf("chat") }
     var attached by remember { mutableStateOf<String?>(null) }
     var launchCourse by remember { mutableStateOf<CourseOccurrence?>(null) }
+    var launchExam by remember { mutableStateOf<Exam?>(null) }
     var operationTarget by remember { mutableStateOf<Pair<String,String>?>(null) }
-    val execute:Execute={op-> val result=repository.execute(op);check(result.status=="success"){result.message};result.message }
+    val notificationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        scope.launch {
+            runCatching { SystemCoordinator(context).refresh() }
+            snackbar.showSnackbar(if(allowed)"通知已开启" else "通知未开启，请在设置 → 通知与提醒中允许通知")
+        }
+    }
+    var promptShown by rememberSaveable { mutableStateOf(false) }
+    fun askForReminders() {
+        if(Build.VERSION.SDK_INT>=33 && !promptShown &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            promptShown=true
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    val execute:Execute={op-> val result=repository.execute(op);check(result.status=="success"){result.message}
+        if(op.kind in setOf("task.create","task.update") && op.args["reminder"]?.jsonPrimitive?.booleanOrNull==true ||
+            op.kind in setOf("exam.create","exam.update") && op.args["reminderMinutes"]?.jsonArray?.isNotEmpty()==true)
+            askForReminders()
+        result.message }
     fun compactSnackbarMessage(value:String):String {
         val first=value.lineSequence().firstOrNull().orEmpty().trim()
         return if(first.length<=72)first else first.take(69)+"…"
@@ -87,7 +106,13 @@ import kotlinx.serialization.json.*
         focusChat=false
         if(!busy)scope.launch{
             busy=true
-            try { ChatService(context).send(text,attachment) }
+            try {
+                val before=repository.snapshot()
+                ChatService(context).send(text,attachment)
+                val after=repository.snapshot()
+                if(after.exams.any { !it.deleted && it.reminderMinutes.isNotEmpty() && it !in before.exams } ||
+                    after.tasks.any { !it.deleted && it.reminder && it !in before.tasks }) askForReminders()
+            }
             catch(e:CancellationException){throw e}
             catch(e:Exception){snackbar.showSnackbar(compactSnackbarMessage(e.message?:"操作失败，请重试"))}
             finally { busy=false }
@@ -103,7 +128,7 @@ import kotlinx.serialization.json.*
         }
     }
     fun saveEditor(values:Map<String,String>) { val selected=editor?:return;scope.launch{busy=true;try{val result=selected.save(values);editor=null;busy=false;snackbar.showSnackbar(compactSnackbarMessage(result))}catch(e:Exception){busy=false;snackbar.showSnackbar(compactSnackbarMessage(e.message?:"请检查填写内容"))}finally{busy=false}} }
-    val notificationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){allowed->run{SystemCoordinator(context).refresh();if(allowed)"通知已开启" else "通知权限未开启，可在系统设置中调整"}}
+
     val documentOut=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->if(uri!=null)run{
         val backup=backupManager
         when(documentPurpose){"csv"->backup.exportCsv(uri);"courses"->backup.exportCourses(uri,courseExportId);else->backup.export(uri,backupPassword)}
@@ -127,13 +152,27 @@ import kotlinx.serialization.json.*
     val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)run{
         val attachment=AttachmentManager(context).importImage(uri,when {
             imagePurpose == "meal-manual" || imagePurpose == "meal" || imagePurpose.startsWith("meal-edit:") -> "meal"
-            imagePurpose == "course" -> "course"
+            imagePurpose == "course" || imagePurpose == "exam" -> "course"
             imagePurpose == "background" -> "background"
             else -> "other"
         })
         when {
             imagePurpose == "meal-manual"->{edit(mealEditor(repository.snapshot(),execute,attachmentId=attachment.id));"照片已保存，请填写餐食"}
             imagePurpose.startsWith("meal-edit:")->{val mealId=imagePurpose.substringAfter(':');val meal=repository.snapshot().meals.find{it.id==mealId && !it.deleted}?:error("餐食不存在");execute(operation("meal.update",meal.id,meal.version,args("attachmentIds" to JsonArray(mergeMealAttachmentIds(meal.attachmentIds,listOf(attachment.id)).map(::JsonPrimitive)))));"照片已添加"}
+            imagePurpose == "payment"->{
+                val text=com.hubra.app.media.OcrService(context).recognize(attachment.id)
+                val draft=PaymentDrafts.payment(text,"付款截图",today(),attachment.id)
+                val form=transactionEditor(repository.snapshot(),execute)
+                edit(form.copy(title="核对付款截图",help="请核对日期与账户。"+if(draft==null)"金额不明确，请手动填写。" else "已识别一个付款金额。",
+                    inputs=form.inputs.map { field->when(field.key){
+                        "amount" -> field.copy(initial=draft?.let { DomainEngine.formatMoney(it.cents) }.orEmpty())
+                        "accountId" -> field.copy(initial="",required=true)
+                        "category" -> field.copy(initial="其他")
+                        else -> field
+                    } }))
+                "截图仅在本机识别，请核对后保存"
+            }
+            imagePurpose == "exam"->{navigate("chat");val result=ChatService(context).send("仅提取考试，完整保留考试要求、范围、考场和座位。只创建起止时间明确的考试，不猜测。",attachment.id,"exam");if(repository.snapshot().exams.any { !it.deleted && it.reminderMinutes.isNotEmpty() })askForReminders();result}
             imagePurpose == "course"->{navigate("chat");ChatService(context).send("请识别这张课表截图，按明确的课程、周次、节次和教室导入。信息缺失或冲突请保留待补全，不推测。",attachment.id,"course")}
             imagePurpose == "meal"->{navigate("chat");ChatService(context).send("请记录照片中的餐食，说明不确定之处。不要推断价格或付款账户。",attachment.id,"meal")}
             imagePurpose == "background"->{val current=repository.snapshot();val appearance=(current.settings.timetableAppearances[current.settings.activeSemesterId]?:TimetableAppearance()).copy(backgroundAttachmentId=attachment.id);execute(operation("settings.update",values=args("timetableAppearances" to HubraJson.json.encodeToJsonElement(current.settings.timetableAppearances+(current.settings.activeSemesterId to appearance)))));"已设置当前学期背景"}
@@ -162,7 +201,9 @@ import kotlinx.serialization.json.*
             "reconcile"->{navigate("ledger");ledgerSection="核账"}
             "add","add_transaction"->{if(targetPage=="tasks")editor=taskEditor(loaded,execute)else if(targetPage=="ledger")editor=transactionEditor(loaded,execute)}
             else->{if(targetPage=="tasks")loaded.tasks.find{it.id==launchAction && !it.deleted}?.let{operationTarget="tasks" to it.id}
-                if(targetPage=="timetable" && launchAction.contains(':')) {
+                if(targetPage=="timetable" && launchAction.startsWith("exam:")){
+                    loaded.exams.find { !it.deleted && it.id==launchAction.removePrefix("exam:") }?.let { launchExam=it }
+                } else if(targetPage=="timetable" && launchAction.contains(':')) {
                     val date=runCatching{java.time.LocalDate.parse(launchAction.substringAfter(':'))}.getOrNull()
                     if(date!=null){val exception=loaded.courseExceptions.find{!it.deleted && "${it.ruleId}:${it.date}"==launchAction};val actual=exception?.movedDate?.let(java.time.LocalDate::parse)?:date;launchCourse=CoreFunctions.occurrences(loaded,actual).find{it.id==launchAction}}
                 }
@@ -183,13 +224,17 @@ import kotlinx.serialization.json.*
                     s=state,attachmentId=attached,busy=busy,removeAttachment={attached=null},pickImage={pickImage("chat")},send=chatSend,
                     execute=execute,run=run,edit=edit,retry=chatRetry,focusInput=focusChat,onOpenOverview={navigate("today")},openMedia={navigate("media")},onOpenOperation={collection,id->operationTarget=collection to id}
                 )
-                "timetable"->TimetableScreen(state,execute,edit,run,{pickImage("course")},{backupAction(it)},pickBackground={pickImage("background")},openSettings={navigate("settings:timetable")})
+                "timetable"->TimetableScreen(state,execute,edit,run,{pickImage("course")},{backupAction(it)},pickBackground={pickImage("background")},openSettings={navigate("settings:timetable")},pickExam={pickImage("exam")})
                 "tasks"->TasksScreen(state,execute,edit,run)
                 "media"->MediaScreen(state,run)
                 "reports"->ReportScreen(state,run,{navigate("today")})
                 else->if(screenKey.root=="settings")SettingsScreen(state,execute,edit,run,{backupAction(it)},requestNotifications={if(Build.VERSION.SDK_INT>=33)notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)else run{"当前系统无需运行时通知授权"}},requestExact={if(Build.VERSION.SDK_INT>=31)context.startActivity(Intent(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:${context.packageName}")))},requestBattery={context.startActivity(Intent(AndroidSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))},subsection=page.substringAfter(':',"index"),onNavigate={section->when(section){"index"->navigation.back()?.let{navigation=it};"media"->navigate("media");else->navigate("settings:$section")}},pickBackground={pickImage("background")})
             }
         }}}}
+        launchExam?.let { exam ->
+            AlertDialog(onDismissRequest={launchExam=null},title={Text(exam.name+"考试")},text={Text(exam.details())},
+                confirmButton={TextButton(onClick={launchExam=null}){Text("知道了")}})
+        }
         operationTarget?.let { (collection,id) ->
             val task=state.tasks.find { it.id==id && !it.deleted && collection=="tasks" }
             val transaction=state.transactions.find { it.id==id && !it.deleted && collection=="transactions" }

@@ -26,7 +26,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onResume() {
         super.onResume()
-        hubra.scope.launch { runCatching { SystemCoordinator(this@MainActivity).refresh() }.onFailure { hubra.recordReminderFailure("回到应用时重排",it) } }
+        hubra.scope.launch { runCatching { SystemCoordinator(this@MainActivity).refresh(force=false,maintenance=false) }.onFailure { hubra.recordReminderFailure("回到应用时重排",it) } }
     }
     private fun readIntent(intent: Intent) {
         launch = (intent.getStringExtra("page") ?: "chat") to (intent.getStringExtra("action") ?: "")

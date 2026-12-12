@@ -32,7 +32,7 @@ class StateRepository(context: Context) {
     private var initialized = false
     @Volatile var requestEpoch: Long = 0L
         private set
-    var onChanged: (suspend () -> Unit)? = null
+
 
     suspend fun initialize() = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -83,7 +83,7 @@ class StateRepository(context: Context) {
                 }
             }
         }
-        if (result.status == "success") onChanged?.invoke()
+
         return result
     }
 
@@ -101,7 +101,9 @@ class StateRepository(context: Context) {
                 val committed = database.withTransaction {
                     val current = database.stateDao().get()?.let { StateRowJson.json.decodeFromString<AppState>(it.payload) } ?: mutableState.value
                     if(requestId!=null && (expectedEpoch!=requestEpoch || current.messages.none { it.id==requestId && it.role=="user" && it.pending }))return@withTransaction null
-                    val next = transform(current).copy(revision = current.revision + 1)
+                    val updated = transform(current)
+                    if (updated == current && updated.revision == current.revision) return@withTransaction current
+                    val next = updated.copy(revision = current.revision + 1)
                     database.stateDao().put(StateRow(revision = next.revision, payload = StateRowJson.json.encodeToString(next)))
                     next
                 }
@@ -109,7 +111,7 @@ class StateRepository(context: Context) {
                 committed!=null
                 }
             }
-        }.also { changed -> if(changed)onChanged?.invoke() }
+        }
     }
 
     suspend fun clearMessages(ids:Set<String>):Set<String> {

@@ -24,7 +24,8 @@ object HubraJson { val json = Json { ignoreUnknownKeys = true; encodeDefaults = 
 @Serializable data class Task(val id: String, val title: String, val note: String = "", val date: String? = null, val time: String? = null,
     val priority: Int = 0, val tags: List<String> = emptyList(), val repeat: String = "none", val reminder: Boolean = false,
     val courseRuleId: String? = null, val courseDate: String? = null, val offsetMinutes: Int = 0,
-    val parentId: String? = null, val completed: Boolean = false, val version: Long = 1, val deleted: Boolean = false)
+    val parentId: String? = null, val completed: Boolean = false, val version: Long = 1, val deleted: Boolean = false,
+    val carryOver: Boolean = false)
 @Serializable data class TaskCompletion(val id: String, val taskId: String, val date: String, val completedAt: String)
 /** A one-time move of one occurrence of a repeating task. The task rule itself is unchanged. */
 @Serializable data class TaskDeferral(val id: String, val taskId: String, val sourceDate: String, val targetDate: String,
@@ -51,7 +52,7 @@ object HubraJson { val json = Json { ignoreUnknownKeys = true; encodeDefaults = 
     val lastPhotoCleanupAt: String? = null, val lastPhotoCleanupCount: Int = 0, val lastPhotoCleanupBytes: Long = 0,
     val timetableAppearances: Map<String, TimetableAppearance> = emptyMap(), val aiContextMessageCount: Int = 5,
     /** 配色方案：ink 水墨（默认）/ cinnabar 朱砂 / celadon 青瓷。 */
-    val palette: String = "ink")
+    val palette: String = "ink", val allowApiFallback: Boolean = false)
 @Serializable data class DailyReport(val id: String, val date: String, val cutoff: String, val dataRevision: Long, val status: String = "pending", val content: String = "", val stale: Boolean = false, val attempts: Int = 0, val summary: String = "") {
     val summaryText: String get() = summary
 }
@@ -67,5 +68,6 @@ object HubraJson { val json = Json { ignoreUnknownKeys = true; encodeDefaults = 
     val meals: List<Meal> = emptyList(), val courses: List<Course> = emptyList(), val courseRules: List<CourseRule> = emptyList(), val courseExceptions: List<CourseException> = emptyList(),
     val tasks: List<Task> = emptyList(), val taskCompletions: List<TaskCompletion> = emptyList(), val taskDeferrals: List<TaskDeferral> = emptyList(), val reconciliations: List<Reconciliation> = emptyList(), val accountRules: List<AccountRule> = emptyList(),
     val operations: List<OperationRecord> = emptyList(), val profiles: List<ApiProfile> = emptyList(), val reports: List<DailyReport> = emptyList(), val messages: List<Message> = emptyList(),
-    val attachments: List<Attachment> = emptyList(), val settings: Settings = Settings(), val semesters: List<Semester> = emptyList())
+    val attachments: List<Attachment> = emptyList(), val settings: Settings = Settings(), val semesters: List<Semester> = emptyList(),
+    val exams: List<Exam> = emptyList())
 data class Transition(val state: AppState, val result: OperationResult)

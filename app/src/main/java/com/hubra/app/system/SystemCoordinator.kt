@@ -22,12 +22,16 @@ import java.util.concurrent.TimeUnit
 class SystemCoordinator(private val context: Context) {
     private val alarms = context.getSystemService(AlarmManager::class.java)
     private val prefs = context.getSharedPreferences("hubra-reminders", Context.MODE_PRIVATE)
-    suspend fun refresh() = lock.withLock {
+    suspend fun refresh(force:Boolean=true, maintenance:Boolean=true) = lock.withLock {
         val state = context.hubra.repository.snapshot()
         val now = Instant.now()
         val journal = ReminderJournal(context)
         val previous = journal.previous(state, now)
+        val manager=context.getSystemService(NotificationManager::class.java)
+        ensureReminderChannel(manager)
         val notificationAllowed = canNotify(context)
+        val disabled=(channelNames.keys+"hubra-reminders").filter { manager.getNotificationChannel(it)?.importance==NotificationManager.IMPORTANCE_NONE }.toSet()
+        if(notificationAllowed && (prefs.getStringSet("disabled",emptySet()).orEmpty()-disabled).isNotEmpty()) journal.clearBlocked()
         if (notificationAllowed && !prefs.getBoolean("notificationAllowed", true)) journal.clearBlocked()
         // Keep blocked items in the persisted queue so granting permission can recover them.
         val delivered = journal.delivered()
@@ -35,12 +39,21 @@ class SystemCoordinator(private val context: Context) {
         ReminderNotification.obsolete(previous, plan, state, delivered, now).forEach { cancelReminderNotification(context, it) }
         val journalPlan = ReminderNotification.planForJournal(plan, previous, state, delivered, now)
         val blocked = journal.blocked()
-        prefs.getStringSet("keys", emptySet()).orEmpty().forEach { key -> alarms.cancel(pending(key)) }
+        val registered = prefs.getStringSet("keys", emptySet()).orEmpty()
+        val previousByKey = previous.associateBy { it.key }
+        val desired = plan.filter { ReminderReschedule.token(it) !in blocked }
+        (registered - desired.map { it.key }.toSet()).forEach { alarms.cancel(pending(it)) }
+        val exact = Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()
+        val keep = !force && prefs.contains("exact") && exact == prefs.getBoolean("exact",false)
         var failed = 0
         var fallback = 0
         val scheduled = mutableListOf<Pair<ScheduledReminder, Instant>>()
         val errors = mutableListOf<String>()
-        plan.filter { ReminderReschedule.token(it) !in blocked }.forEach { item ->
+        desired.forEach { item ->
+            if(keep && item.at > now && item.key in registered && previousByKey[item.key] == item) {
+                scheduled += item to item.at
+                return@forEach
+            }
             // Overdue delivery still carries the original deadline for validation and deduplication.
             val trigger = if (item.at <= now) now.plusSeconds(1) else item.at
             val intent = Intent(context, ReminderReceiver::class.java).setData(Uri.parse("hubra://reminder/${Uri.encode(item.key)}"))
@@ -62,16 +75,18 @@ class SystemCoordinator(private val context: Context) {
             } catch (e: RuntimeException) { failed++; errors += "${item.kind}/${item.key}：${e.javaClass.simpleName} ${e.message.orEmpty().take(100)}" }
         }
         val next = scheduled.filter { it.first.kind != "refresh" }.minByOrNull { it.second }
-        prefs.edit().putStringSet("keys", scheduled.map { it.first.key }.toSet())
+        prefs.edit().putStringSet("disabled",disabled).putBoolean("exact",exact).putStringSet("keys", scheduled.map { it.first.key }.toSet())
             .putString("plan", HubraJson.json.encodeToString(journalPlan.map(ReminderRecord::from)))
             .putString("next", next?.second?.toString()).putString("nextDue", next?.first?.at?.toString())
             .putString("lastSchedule", Instant.now().toString()).putBoolean("notificationAllowed", notificationAllowed).putBoolean("nightlyEnabled", state.settings.nightlyReminder)
             .putString("nightlyTime", state.settings.nightlyTime).putInt("failed", failed).putInt("fallback", fallback)
             .putString("scheduleErrors", errors.joinToString("\n"))
-            .putString("queuedCounts", "课前 ${scheduled.count { it.first.kind == "course" }} · 待办 ${scheduled.count { it.first.kind == "task" }} · 核账 ${scheduled.count { it.first.kind == "nightly" }}")
+            .putString("queuedCounts", "考试 ${scheduled.count { it.first.kind == "exam" }} · 课前 ${scheduled.count { it.first.kind == "course" }} · 待办 ${scheduled.count { it.first.kind == "task" }} · 核账 ${scheduled.count { it.first.kind == "nightly" }}")
             .putInt("blockedCount", plan.count { ReminderReschedule.token(it) in blocked })
             .putInt("expiredCount", previous.count { it.kind != "refresh" && it.at <= now && !ReminderReschedule.canCatchUp(state, it, now) && ReminderReschedule.token(it) !in journal.delivered() })
             .commit()
+        refreshWidgets()
+        if (!maintenance) return@withLock
         val wm = WorkManager.getInstance(context)
         val pendingDeletion=state.attachments.any{it.deletionPending && it.deletedAt==null}
         if(state.settings.photoCleanupEnabled || pendingDeletion) {
@@ -86,7 +101,7 @@ class SystemCoordinator(private val context: Context) {
         }
         wm.enqueueUniquePeriodicWork("hubra-daily-backup", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<BackupWorker>(24, TimeUnit.HOURS).build())
         wm.enqueueUniquePeriodicWork("hubra-widget-refresh", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<WidgetRefreshWorker>(1, TimeUnit.HOURS).build())
-        wm.enqueueUniqueWork("hubra-widget-data-change", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<WidgetOnlyRefreshWorker>().build())
+
         val availableReports = state.reports.filter { report ->
             report.id.matches(Regex("[A-Za-z0-9_-]+")) && File(context.filesDir, "reports/${report.id}.json").isFile
         }.map { it.id }.toSet()
@@ -107,6 +122,27 @@ class SystemCoordinator(private val context: Context) {
     }
     private fun pending(key: String): PendingIntent = PendingIntent.getBroadcast(context, 0,
         Intent(context, ReminderReceiver::class.java).setData(Uri.parse("hubra://reminder/${Uri.encode(key)}")), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    fun refreshWidgets() {
+        WorkManager.getInstance(context).enqueueUniqueWork("hubra-widget-data-change", ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<WidgetOnlyRefreshWorker>().build())
+    }
+
+    fun scheduleProbe(minutes:Int):String {
+        require(minutes in listOf(1,5))
+        if(!canNotify(context) || context.getSystemService(NotificationManager::class.java).getNotificationChannel("hubra-reminders")?.importance==NotificationManager.IMPORTANCE_NONE) return "请先允许通知并开启提醒频道"
+        val due=Instant.now().plusSeconds(minutes*60L)
+        val intent=Intent(context,ReminderReceiver::class.java).setData(Uri.parse("hubra://probe/$minutes"))
+            .putExtra("key","probe:$minutes").putExtra("kind","probe").putExtra("at",due.toString())
+            .putExtra("title","素日 · 定时测试").putExtra("body","$minutes 分钟测试已触发，请核对实际到达时间。")
+        val pi=PendingIntent.getBroadcast(context,0,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val exact=Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()
+        if(exact) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,due.toEpochMilli(),pi)
+        else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,due.toEpochMilli(),pi)
+        val message="$minutes 分钟测试 · 预计 ${due.atZone(CoreFunctions.zone).toLocalTime().withNano(0)}"+if(exact) "" else "（非精确，可能延迟）"
+        prefs.edit().putString("probe",message).apply()
+        return message
+    }
+
     suspend fun testNotification() {
         val delivered = sendNotification(context, "test", "素日提醒测试", "通知已触发，可以继续检查锁屏及后台提醒。", "today")
         if(delivered)ReminderJournal(context).clearBlocked()
@@ -129,14 +165,19 @@ class SystemCoordinator(private val context: Context) {
             else->"高优先级，锁屏展示仍取决于系统设置"
         }
         fun local(value:String?)=value?.let { runCatching{Instant.parse(it).atZone(CoreFunctions.zone).toLocalDateTime().toString()}.getOrDefault(it) }?:"暂无"
+        val channels=channelNames.map { (id,name) ->
+            val level=context.getSystemService(NotificationManager::class.java).getNotificationChannel(id)?.importance
+            name + when { level==null->" 未创建";level==0->" 已关闭";level<3->" 静默";else->" 开启" }
+        }.joinToString(" · ")
         val errors=prefs.getString("scheduleErrors","").orEmpty()
         return "通知：${if (canNotify(context)) "已允许" else "权限或通知频道未允许"}"+
-            "\n提醒频道：$channelDescription"+
+            "\n待办与测试：$channelDescription\n$channels"+
             "\n提醒方式：${if (exact) "精确提醒" else "系统允许时提醒（可能延迟）"}"+
             "\n已安排：${prefs.getString("queuedCounts","暂无")}"+
             "\n下一触发：${local(prefs.getString("next",null))}"+
             "\n原定时间：${local(prefs.getString("nextDue",null))}"+
             "\n最近重排：${local(prefs.getString("lastSchedule",null))}"+
+            "\n定时测试：${prefs.getString("probe","未测试")}"+
             "\n最近提醒接收：${prefs.getString("lastReceived","暂无")}"+
             "\n最近投递：${prefs.getString("delivery","暂无")}"+
             "\n已提交对象：${prefs.getString("lastKey","暂无")}"+
@@ -153,7 +194,6 @@ class SystemCoordinator(private val context: Context) {
 }
 
 internal fun canNotify(context: Context): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled() &&
-    context.getSystemService(NotificationManager::class.java).getNotificationChannel("hubra-reminders")?.importance != NotificationManager.IMPORTANCE_NONE &&
     (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
 internal fun cancelReminderNotification(context: Context, key: String) {
@@ -176,7 +216,14 @@ internal fun sendNotification(context: Context, key: String, title: String, body
         PendingIntent.getBroadcast(context, (key + ":complete").hashCode(), completeIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     } else null
-    val notification = NotificationCompat.Builder(context, "hubra-reminders").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(body)
+    val channelId = when(key.substringBefore(':')) {
+        "exam" -> "hubra-exams"
+        "course" -> "hubra-courses"
+        "nightly" -> "hubra-ledger"
+        else -> "hubra-reminders"
+    }
+    if (manager.getNotificationChannel(channelId)?.importance == NotificationManager.IMPORTANCE_NONE) return false
+    val notification = NotificationCompat.Builder(context, channelId).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(body)
         .setStyle(NotificationCompat.BigTextStyle().bigText(body)).setContentIntent(action).setAutoCancel(true)
         .setPriority(NotificationCompat.PRIORITY_HIGH).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         .setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -189,9 +236,13 @@ internal fun sendNotification(context: Context, key: String, title: String, body
     } catch (_: SecurityException) { false }
 }
 
+private val channelNames=mapOf("hubra-exams" to "考试","hubra-courses" to "课前提醒","hubra-ledger" to "晚间核账")
 private fun ensureReminderChannel(manager: NotificationManager) {
-    manager.createNotificationChannel(NotificationChannel("hubra-reminders", "课程、待办与核账", NotificationManager.IMPORTANCE_HIGH).apply {
-        description = "课程、待办与晚间核账提醒"
+    channelNames.forEach { (id,name) ->
+        manager.createNotificationChannel(NotificationChannel(id,name,NotificationManager.IMPORTANCE_HIGH))
+    }
+    manager.createNotificationChannel(NotificationChannel("hubra-reminders", "待办与测试", NotificationManager.IMPORTANCE_HIGH).apply {
+        description = "待办与定时测试"
         lockscreenVisibility = Notification.VISIBILITY_PUBLIC
     })
 }

@@ -139,6 +139,7 @@ class ApiClient(private val context: Context) {
         attachmentId: String? = null, useTools: Boolean = false, jsonMode: Boolean = false, probeImage: Boolean = false, trace: TurnTrace? = null): ApiAttempt {
         val image = attachmentId != null || probeImage
         val failures = mutableListOf<String>()
+        val deadline=System.nanoTime()+90_000_000_000L
         for (profile in ApiProtocol.profileCandidates(profiles, preferredId)) {
             if (context.hubra.secrets.get(profile.id).isNullOrBlank()) {
                 failures += "${profile.name}：未填写 API Key"
@@ -152,11 +153,16 @@ class ApiClient(private val context: Context) {
             for (model in models) {
                 try {
                     // 每次尝试的开始/完成/失败与耗时由 request() 记录，这里不重复写日志。
-                    val reply=request(profile,system,user,attachmentId,useTools && profile.supportsTools,jsonMode && profile.supportsJson,probeImage,model,trace=trace)
+                    val remaining=(deadline-System.nanoTime())/1_000_000
+                    if(remaining<=0) error("本轮请求超过 90 秒")
+                    val reply=kotlinx.coroutines.withTimeoutOrNull(remaining) {
+                        request(profile,system,user,attachmentId,useTools && profile.supportsTools,jsonMode && profile.supportsJson,probeImage,model,trace=trace)
+                    } ?: error("本轮请求超过 90 秒")
                     return ApiAttempt(profile,model,reply)
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (e: Exception) {
                     failures += "${profile.name} / $model：${e.message ?: "请求失败"}"
+                    if(e.message?.startsWith("API 密钥无效")==true || System.nanoTime()>=deadline)break
                 }
             }
         }
