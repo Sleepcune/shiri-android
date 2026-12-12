@@ -88,9 +88,6 @@ class ReminderReceiver : BroadcastReceiver() {
                         val taskVersion = if (kind == "task") current.tasks.firstOrNull { it.id == action && !it.deleted }?.version else null
                         val delivered = sendNotification(context, key, title, body, scheduled.page, action, taskVersion)
                         journal.recordDelivery(scheduled, delivered, now)
-                        if(kind=="probe") context.getSharedPreferences("hubra-reminders",Context.MODE_PRIVATE).edit()
-                            .putString("probe","计划 ${scheduled.at.atZone(CoreFunctions.zone).toLocalTime().withNano(0)} · 延迟 ${Duration.between(scheduled.at,now).seconds} 秒 · "+if(delivered)"已提交系统" else "未能提交")
-                            .apply()
                     }
                 }
                 }

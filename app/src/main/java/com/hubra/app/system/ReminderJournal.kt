@@ -33,6 +33,13 @@ internal class ReminderJournal(context: Context) {
         prefs.edit().putStringSet("deliveredTokens", recent(delivered)).putStringSet("blockedTokens", recent(blocked))
             .putString("lastTrigger", now.toString()).putString("lastKey", reminder.key).putString("lastDue", reminder.at.toString())
             .putString("delivery", if (submitted) "已提交系统通知" else "未投递：通知权限或频道受限")
+            .apply {
+                if (reminder.kind == "probe") {
+                    putString("${reminder.key}.resultFor", reminder.at.toString())
+                    putString("${reminder.key}.received", now.toString())
+                    putBoolean("${reminder.key}.submitted", submitted)
+                }
+            }
             .apply { if (reminder.kind == "nightly") putString("lastNight", reminder.at.atZone(java.time.ZoneId.of("Asia/Shanghai")).toLocalDate().toString()) }
             .commit()
         Unit

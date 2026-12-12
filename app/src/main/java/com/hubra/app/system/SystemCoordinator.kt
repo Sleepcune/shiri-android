@@ -63,14 +63,7 @@ class SystemCoordinator(private val context: Context) {
             try {
                 // Widget boundaries can be deferred; reserve idle-time exact alarms for user reminders.
                 if (item.kind == "refresh") alarms.set(AlarmManager.RTC, trigger.toEpochMilli(), pi)
-                else if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) {
-                    try { alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger.toEpochMilli(), pi) }
-                    catch (_: SecurityException) {
-                        // Permission can be revoked between the capability check and scheduling.
-                        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger.toEpochMilli(), pi)
-                        fallback++
-                    }
-                } else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger.toEpochMilli(), pi)
+                else if (!scheduleWakeup(trigger, pi, exact) && exact) fallback++
                 scheduled += item to trigger
             } catch (e: RuntimeException) { failed++; errors += "${item.kind}/${item.key}：${e.javaClass.simpleName} ${e.message.orEmpty().take(100)}" }
         }
@@ -127,20 +120,44 @@ class SystemCoordinator(private val context: Context) {
             OneTimeWorkRequestBuilder<WidgetOnlyRefreshWorker>().build())
     }
 
-    fun scheduleProbe(minutes:Int):String {
-        require(minutes in listOf(1,5))
-        if(!canNotify(context) || context.getSystemService(NotificationManager::class.java).getNotificationChannel("hubra-reminders")?.importance==NotificationManager.IMPORTANCE_NONE) return "请先允许通知并开启提醒频道"
-        val due=Instant.now().plusSeconds(minutes*60L)
-        val intent=Intent(context,ReminderReceiver::class.java).setData(Uri.parse("hubra://probe/$minutes"))
-            .putExtra("key","probe:$minutes").putExtra("kind","probe").putExtra("at",due.toString())
-            .putExtra("title","素日 · 定时测试").putExtra("body","$minutes 分钟测试已触发，请核对实际到达时间。")
-        val pi=PendingIntent.getBroadcast(context,0,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val exact=Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()
-        if(exact) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,due.toEpochMilli(),pi)
-        else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,due.toEpochMilli(),pi)
-        val message="$minutes 分钟测试 · 预计 ${due.atZone(CoreFunctions.zone).toLocalTime().withNano(0)}"+if(exact) "" else "（非精确，可能延迟）"
-        prefs.edit().putString("probe",message).apply()
-        return message
+    // Permission can change between checking capabilities and registering the alarm.
+    private fun scheduleWakeup(at: Instant, intent: PendingIntent, exact: Boolean): Boolean {
+        if (exact) {
+            try {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toEpochMilli(), intent)
+                return true
+            } catch (_: SecurityException) {
+                // Fall through to the same inexact path as a device without permission.
+            }
+        }
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toEpochMilli(), intent)
+        return false
+    }
+
+    fun scheduleProbe(minutes: Int): String {
+        require(minutes in listOf(1, 5))
+        val manager = context.getSystemService(NotificationManager::class.java)
+        ensureReminderChannel(manager)
+        if (!canNotify(context) || manager.getNotificationChannel("hubra-reminders")?.importance == NotificationManager.IMPORTANCE_NONE)
+            return "请先允许通知并开启提醒频道"
+        val due = Instant.now().plusSeconds(minutes * 60L)
+        val key = "probe:$minutes"
+        val intent = Intent(context, ReminderReceiver::class.java).setData(Uri.parse("hubra://probe/$minutes"))
+            .putExtra("key", key).putExtra("kind", "probe").putExtra("at", due.toString())
+            .putExtra("title", "素日 · 定时测试").putExtra("body", "$minutes 分钟测试已触发，请核对实际到达时间。")
+        val pi = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val exact = scheduleWakeup(due, pi, Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms())
+        prefs.edit().putString("$key.due", due.toString()).putBoolean("$key.exact", exact).apply()
+        return probeStatus(minutes, Instant.now()).orEmpty()
+    }
+
+    private fun probeStatus(minutes: Int, now: Instant): String? {
+        val key = "probe:$minutes"
+        val due = prefs.getString("$key.due", null)?.let(Instant::parse) ?: return null
+        val received = if (prefs.getString("$key.resultFor", null) == due.toString())
+            prefs.getString("$key.received", null)?.let(Instant::parse) else null
+        return ReminderProbe.describe(minutes, due, prefs.getBoolean("$key.exact", false), now,
+            received, prefs.getBoolean("$key.submitted", false))
     }
 
     suspend fun testNotification() {
@@ -169,6 +186,8 @@ class SystemCoordinator(private val context: Context) {
             val level=context.getSystemService(NotificationManager::class.java).getNotificationChannel(id)?.importance
             name + when { level==null->" 未创建";level==0->" 已关闭";level<3->" 静默";else->" 开启" }
         }.joinToString(" · ")
+        val now = Instant.now()
+        val probes = listOf(1, 5).mapNotNull { probeStatus(it, now) }.joinToString("\n").ifEmpty { "未测试" }
         val errors=prefs.getString("scheduleErrors","").orEmpty()
         return "通知：${if (canNotify(context)) "已允许" else "权限或通知频道未允许"}"+
             "\n待办与测试：$channelDescription\n$channels"+
@@ -177,7 +196,7 @@ class SystemCoordinator(private val context: Context) {
             "\n下一触发：${local(prefs.getString("next",null))}"+
             "\n原定时间：${local(prefs.getString("nextDue",null))}"+
             "\n最近重排：${local(prefs.getString("lastSchedule",null))}"+
-            "\n定时测试：${prefs.getString("probe","未测试")}"+
+            "\n定时测试：\n$probes"+
             "\n最近提醒接收：${prefs.getString("lastReceived","暂无")}"+
             "\n最近投递：${prefs.getString("delivery","暂无")}"+
             "\n已提交对象：${prefs.getString("lastKey","暂无")}"+
