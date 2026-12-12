@@ -161,10 +161,20 @@ import kotlinx.serialization.json.*
             imagePurpose.startsWith("meal-edit:")->{val mealId=imagePurpose.substringAfter(':');val meal=repository.snapshot().meals.find{it.id==mealId && !it.deleted}?:error("餐食不存在");execute(operation("meal.update",meal.id,meal.version,args("attachmentIds" to JsonArray(mergeMealAttachmentIds(meal.attachmentIds,listOf(attachment.id)).map(::JsonPrimitive)))));"照片已添加"}
             imagePurpose == "payment"->{
                 val text=com.hubra.app.media.OcrService(context).recognize(attachment.id)
-                val draft=PaymentDrafts.payment(text,"付款截图",today(),attachment.id)
-                val form=transactionEditor(repository.snapshot(),execute)
-                edit(form.copy(title="核对付款截图",help="请核对日期与账户。"+if(draft==null)"金额不明确，请手动填写。" else "已识别一个付款金额。",
+                val day = PaymentDrafts.screenshotDay(text,today())
+                val draft = PaymentDrafts.payment(text,"付款截图",day ?: today(),attachment.id)
+                val current = repository.snapshot()
+                val form = transactionEditor(current,execute)
+                val possible = if (day != null && draft != null)
+                    PaymentReview(current.transactions,com.hubra.app.system.PaymentInbox.read(context) + draft).needsReview(draft)
+                    else false
+                val help = listOfNotNull("请核对日期、金额与账户。",
+                    if (day == null) "日期不明确，请填写实际付款日。" else null,
+                    if (draft == null) "金额不明确，请手动填写。" else null,
+                    if (possible) "已有同日同额流水或待确认记录，注意不要重复记账。" else null).joinToString("")
+                edit(form.copy(title="核对付款截图",help=help,
                     inputs=form.inputs.map { field->when(field.key){
+                        "date" -> field.copy(initial=day?.toString().orEmpty())
                         "amount" -> field.copy(initial=draft?.let { DomainEngine.formatMoney(it.cents) }.orEmpty())
                         "accountId" -> field.copy(initial="",required=true)
                         "category" -> field.copy(initial="其他")
@@ -198,6 +208,7 @@ import kotlinx.serialization.json.*
         navigate(targetPage)
         focusChat=launchAction in listOf("add","focus","add_transaction") && launchPage=="chat"
         when(launchAction){
+            "review_payments"->{navigate("ledger");ledgerSection="补记账"}
             "reconcile"->{navigate("ledger");ledgerSection="核账"}
             "add","add_transaction"->{if(targetPage=="tasks")editor=taskEditor(loaded,execute)else if(targetPage=="ledger")editor=transactionEditor(loaded,execute)}
             else->{if(targetPage=="tasks")loaded.tasks.find{it.id==launchAction && !it.deleted}?.let{operationTarget="tasks" to it.id}
@@ -219,7 +230,7 @@ import kotlinx.serialization.json.*
         }){padding->Box(Modifier.fillMaxSize().padding(padding)) { androidx.compose.runtime.key(screenKey.value) { pageState.SaveableStateProvider(screenKey.value) {
             when(screenKey.root){
                 "today"->TodayScreen(state,execute,edit,run,{if(it=="reconcile"){navigate("ledger");ledgerSection="核账"}else navigate(it)})
-                "ledger"->LedgerScreen(state,execute,edit,run,{pickImage(it)},{navigate("chat")},ledgerSection,openMedia={navigate("media")},addMealImage={id->pickImage("meal-edit:$id")},removeMealImage={mealId,attachmentId->run{val meal=repository.snapshot().meals.find{it.id==mealId && !it.deleted}?:error("餐食不存在");execute(operation("meal.update",meal.id,meal.version,args("attachmentIds" to JsonArray(mergeMealAttachmentIds(meal.attachmentIds,removed=listOf(attachmentId)).map(::JsonPrimitive)))));"照片已移除"}})
+                "ledger"->LedgerScreen(state,execute,edit,run,{pickImage(it)},{navigate("chat")},ledgerSection,launchId=consumedLaunchKey,openMedia={navigate("media")},addMealImage={id->pickImage("meal-edit:$id")},removeMealImage={mealId,attachmentId->run{val meal=repository.snapshot().meals.find{it.id==mealId && !it.deleted}?:error("餐食不存在");execute(operation("meal.update",meal.id,meal.version,args("attachmentIds" to JsonArray(mergeMealAttachmentIds(meal.attachmentIds,removed=listOf(attachmentId)).map(::JsonPrimitive)))));"照片已移除"}})
                 "chat"->ChatScreen(
                     s=state,attachmentId=attached,busy=busy,removeAttachment={attached=null},pickImage={pickImage("chat")},send=chatSend,
                     execute=execute,run=run,edit=edit,retry=chatRetry,focusInput=focusChat,onOpenOverview={navigate("today")},openMedia={navigate("media")},onOpenOperation={collection,id->operationTarget=collection to id}

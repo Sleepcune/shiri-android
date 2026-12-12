@@ -7,7 +7,7 @@ android {
     namespace = "com.hubra.app"
     defaultConfig { manifestPlaceholders["suriLabel"] = "@string/app_name" }
     compileSdk = 35
-    defaultConfig { applicationId = "com.hubra.app"; minSdk = 26; targetSdk = 35; versionCode = 14; versionName = "0.6.1"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
+    defaultConfig { applicationId = "com.hubra.app"; minSdk = 26; targetSdk = 35; versionCode = 15; versionName = "0.7.0"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
     signingConfigs { if (signingFile.exists()) create("personal") { storeFile = rootProject.file(signing.getProperty("storeFile")); storePassword = signing.getProperty("storePassword"); keyAlias = signing.getProperty("keyAlias"); keyPassword = signing.getProperty("keyPassword") } }
     buildTypes {
         debug {

@@ -24,6 +24,13 @@ object PaymentDrafts {
         return PaymentDraft(stableId("$source|$date|$key|$cents"),date.toString(),cents,source)
     }
 
+    /** Ambiguous or undated screenshots must be dated by the user. */
+    fun screenshotDay(text: String, today: LocalDate): LocalDate? {
+        val date = Regex("""(?<!\d)(20\d{2})[年./-](\d{1,2})[月./-](\d{1,2})(?!\d)日?""")
+        val parts = date.findAll(text).map { it.groupValues.drop(1).map(String::toInt) }.distinct().singleOrNull() ?: return null
+        return runCatching { LocalDate.of(parts[0], parts[1], parts[2]) }.getOrNull()?.takeIf { it <= today }
+    }
+
     /** A quoted field may contain a comma, a newline, or an escaped quote. */
     fun csv(text:String):List<List<String>> {
         val rows=mutableListOf<List<String>>()
@@ -94,4 +101,18 @@ object PaymentDrafts {
         }
         return Preview(items.values.toList(),skipped)
     }
+}
+
+/** Exact IDs are suppressed. Fuzzy matches remain reviewable, never silently merged. */
+class PaymentReview(transactions: List<Transaction>, candidates: List<PaymentDraft>) {
+    private val known = transactions.mapTo(hashSetOf()) { it.id }
+    val pending = candidates.distinctBy { it.id }.filterNot { it.id in known }
+    private fun signature(x: PaymentDraft) = Triple(x.date, x.cents, x.type)
+    private val saved = transactions.filterNot { it.deleted }.groupBy { Triple(it.date, it.amountCents, it.type) }
+    private val counts = pending.groupingBy(::signature).eachCount()
+    fun matches(item: PaymentDraft) = saved[signature(item)].orEmpty()
+    fun needsReview(item: PaymentDraft) = matches(item).isNotEmpty() || (counts[signature(item)] ?: 0) > 1
+    fun canBatch(item: PaymentDraft, account: String, today: LocalDate) =
+        item.type in setOf("expense","income") && item.date <= today.toString() && account.isNotBlank() && !needsReview(item)
+    fun nightlyCount(today: LocalDate) = pending.count { it.date <= today.toString() }
 }

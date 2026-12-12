@@ -2,6 +2,7 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $projectRoot
 if (Test-Path -LiteralPath 'signing.properties') { Write-Output '已有签名配置，保留原密钥。'; exit 0 }
+if (Test-Path -LiteralPath '.private\hubra-release.jks') { throw '存在发布密钥但缺少 signing.properties，请恢复原配置，不要重建签名。' }
 New-Item -ItemType Directory -Force -Path '.private' | Out-Null
 $random = New-Object byte[] 32
 [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($random)

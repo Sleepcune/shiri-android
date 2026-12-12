@@ -22,9 +22,20 @@ import com.hubra.core.*
 import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun LedgerScreen(s:AppState,execute:Execute,edit:Edit,run:Run,pickImage:(String)->Unit,openChat:()->Unit,initialSection:String="概览",openMedia:()->Unit={},addMealImage:(String)->Unit={},removeMealImage:(String,String)->Unit={_,_->}) {
+@Composable fun LedgerScreen(s:AppState,execute:Execute,edit:Edit,run:Run,pickImage:(String)->Unit,openChat:()->Unit,initialSection:String="概览",launchId:Long=0L,openMedia:()->Unit={},addMealImage:(String)->Unit={},removeMealImage:(String,String)->Unit={_,_->}) {
     val context=LocalContext.current
-    var section by rememberSaveable(initialSection){mutableStateOf(initialSection)}
+    var section by rememberSaveable(initialSection, launchId){mutableStateOf(initialSection)}
+    var handledLaunch by rememberSaveable { mutableLongStateOf(-1L) }
+    LaunchedEffect(launchId) {
+        if (handledLaunch != launchId) {
+            handledLaunch = launchId
+            section = initialSection
+        }
+    }
+    val revision by com.hubra.app.system.PaymentInbox.revision.collectAsState()
+    val pending = remember(revision, s.transactions) {
+        PaymentReview(s.transactions, com.hubra.app.system.PaymentInbox.read(context)).pending.size
+    }
     var account by rememberSaveable{mutableStateOf("")}
     var range by rememberSaveable{mutableStateOf("本月")}
     var start by rememberSaveable{mutableStateOf(today().withDayOfMonth(1).toString())}
@@ -50,6 +61,11 @@ import java.time.LocalDate
     Page {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("账本",style=MaterialTheme.typography.headlineMedium);TextButton(onClick={more=true}){Text("更多 ···")}}
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("概览","流水","账户","补记账","饮食").forEach{label->FilterChip(section==label,{section=label},label={Text(label)})}}
+        if (pending > 0 && section in listOf("概览", "核账")) {
+            OutlinedButton(onClick = { section = "补记账" }, modifier = Modifier.fillMaxWidth()) {
+                Text("$pending 条付款提示待确认 · 去补记")
+            }
+        }
         if(section in listOf("概览","流水")) {
             Section("统计范围") {
                 Choice("账户",account,listOf("" to "全部账户")+accountOptions(s),{account=it})

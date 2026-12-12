@@ -67,10 +67,12 @@ class ReminderReceiver : BroadcastReceiver() {
                         val reportEpoch=context.hubra.repository.requestEpoch
                         val state = context.hubra.repository.snapshot()
                         val snapshot = ReportSnapshot.at(state, cutoff)
-                        body = "今日已记支出 ¥${DomainEngine.formatMoney(CoreFunctions.expenseTotal(snapshot, date))}，点击核对账户余额。"
+                        val pending = PaymentReview(state.transactions, PaymentInbox.read(context)).nightlyCount(date)
+                        body = "今日已记支出 ¥${DomainEngine.formatMoney(CoreFunctions.expenseTotal(snapshot, date))}" +
+                            if (pending > 0) "，还有 $pending 条付款提示待核对，点击补记。" else "，点击核对账户余额。"
                         val reportId = "night-${date}-${state.revision}"
                         // Deliver locally before filesystem/network/report work: report errors must not hide reconciliation.
-                        val delivered = sendNotification(context, key, intent.getStringExtra("title") ?: "晚间核账", body, "ledger", "reconcile")
+                        val delivered = sendNotification(context, key, intent.getStringExtra("title") ?: "晚间核账", body, "ledger", if (pending > 0) "review_payments" else "reconcile")
                         journal.recordDelivery(scheduled, delivered, now)
                         if (state.reports.none { it.cutoff == cutoff.toString() }) {
                             // Preserve this immediate cutoff snapshot, but never make other local

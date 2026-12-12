@@ -36,18 +36,26 @@ fun PaymentPanel(state:AppState,edit:Edit,execute:Execute,run:Run,pickImage:(Str
             "读取 ${file.size} 笔，尚未入账"
         }
     }
-    val drafts=remember(file,inbox,state.transactions){
-        val recorded=state.transactions.map { it.id }.toSet()
-        (inbox+file).distinctBy { it.id }.filter { it.id !in recorded }
-    }
-    val sameDay=remember(state.transactions){state.transactions.filterNot { it.deleted }.map { Triple(it.date,it.amountCents,it.type) }.toSet()}
-    fun duplicate(x:PaymentDraft)=Triple(x.date,x.cents,x.type) in sameDay
+    val checks = remember(file, inbox, state.transactions) { PaymentReview(state.transactions, inbox + file) }
+    val drafts = checks.pending
+    val today = today()
     fun remove(x:PaymentDraft){
         selected=selected-x.id
         if(x in inbox)PaymentInbox.change(context,remove=x.id)
         file=file.filterNot { it.id==x.id }
     }
-    fun account(x:PaymentDraft)=x.account.ifBlank { fallback }
+    fun account(x:PaymentDraft) = x.account.takeIf { id -> state.accounts.any { it.id == id } } ?: fallback
+    fun reason(x: PaymentDraft): String {
+        val matches = checks.matches(x)
+        return when {
+            matches.isNotEmpty() -> "同日同额已记 ${matches.size} 笔：" + matches.take(3).joinToString("、") { tx ->
+                val name = state.accounts.find { it.id == tx.accountId }?.name.orEmpty()
+                "$name ${tx.note.ifBlank { tx.category }}"
+            }
+            checks.needsReview(x) -> "待确认中有同日同额记录，请逐笔核对"
+            else -> ""
+        }
+    }
     fun review(x:PaymentDraft) {
         val form=transactionEditor(state,{ op ->
             val result=execute(op.copy(targetId=x.id))
@@ -56,7 +64,7 @@ fun PaymentPanel(state:AppState,edit:Edit,execute:Execute,run:Run,pickImage:(Str
         },type=x.type)
         val fields=mapOf("date" to x.date,"note" to x.note,"category" to x.category,
             "accountId" to account(x),"amount" to DomainEngine.formatMoney(x.cents))
-        edit(form.copy(title="核对这笔账",help=if(duplicate(x))"当天有同金额记录，请检查是否重复。" else "请核对实际付款账户和金额。",
+        edit(form.copy(title="核对这笔账",help=reason(x).ifBlank { "请核对实际付款账户和金额。" },
             inputs=form.inputs.map { field -> fields[field.key]?.let { field.copy(initial=it,required=field.required || field.key=="accountId") } ?: field }))
     }
     Section("补记账","只在本机解析，确认后才入账。请先解压微信或支付宝导出的文件。") {
@@ -70,7 +78,7 @@ fun PaymentPanel(state:AppState,edit:Edit,execute:Execute,run:Run,pickImage:(Str
         if(drafts.isEmpty()) Text("暂无待确认的流水")
         else {
             Choice("未识别时的账户",fallback,listOf("" to "逐笔确认")+accountOptions(state),{ fallback=it;selected=emptySet() })
-            val chosen=drafts.filter { it.id in selected && account(it).isNotBlank() && !duplicate(it) }
+            val chosen=drafts.filter { it.id in selected && checks.canBatch(it,account(it),today) }
             Button(enabled=chosen.isNotEmpty(),onClick={
                 run {
                     var saved=0
@@ -85,15 +93,15 @@ fun PaymentPanel(state:AppState,edit:Edit,execute:Execute,run:Run,pickImage:(Str
             }) { Text("确认所选 ${chosen.size} 笔（共 ${drafts.size} 笔待核对）") }
             drafts.take(count).forEach { item ->
                 HorizontalDivider()
-                val same=duplicate(item)
+                val warning = reason(item)
                 val type=when(item.type){"income"->"收入";"refund"->"退款";else->"支出"}
                 Row(Modifier.fillMaxWidth()){
-                    Checkbox(item.id in selected,{checked->selected=if(checked) selected+item.id else selected-item.id},
-                        enabled=!same && account(item).isNotBlank() && item.date<=today().toString() && item.type!="refund")
+                    Checkbox(item.id in selected && checks.canBatch(item,account(item),today),{checked->selected=if(checked) selected+item.id else selected-item.id},
+                        enabled=checks.canBatch(item,account(item),today))
                     Column(Modifier.weight(1f)){
                         Text("${item.date} · $type ${money(item.cents)}",style=MaterialTheme.typography.titleSmall)
                         Text(item.note.ifBlank { "待补充说明" })
-                        Text(if(same)"有同日同金额记录，请核对" else state.accounts.find { it.id==account(item) }?.name ?: "需确认账户",
+                        Text(warning.ifBlank { state.accounts.find { it.id==account(item) }?.name ?: "需确认账户" },
                             style=MaterialTheme.typography.bodySmall)
                     }
                 }
