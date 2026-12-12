@@ -1,6 +1,7 @@
 package com.hubra.app
 
 import com.hubra.app.ai.*
+import com.hubra.app.ui.calendarMarker
 import com.hubra.app.system.*
 import com.hubra.core.*
 import java.time.*
@@ -58,6 +59,14 @@ class PlanningRegressionTest {
         assertContains(status(3601), "已过期")
         assertContains(status(3601, submitted = true), "延迟 10 秒，已提交系统")
         assertContains(status(3601, submitted = false), "已接收但未提交")
+    }
+
+    @Test fun calendarMarkerFollowsExamAcrossEditsWithoutMatchingOtherEvents() {
+        val exam = Exam("id", "default", "数学", "2026-12-19", "13:35", "15:00")
+        val marker = exam.calendarMarker("app")
+        assertEquals(marker, exam.copy(date = "2026-12-20", name = "数学期末").calendarMarker("app"))
+        assertNotEquals(marker, exam.copy(id = "id2").calendarMarker("app"))
+        assertNotEquals(marker, exam.calendarMarker("app.preview"))
     }
 
     @Test fun examAlarmTracksChangesAndDoesNotDependOnClassPeriods() {

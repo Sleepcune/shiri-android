@@ -36,3 +36,21 @@ data class Exam(
 
 fun AppState.currentExams() = exams.filter { !it.deleted && it.semesterId == settings.activeSemesterId }
     .sortedWith(compareBy<Exam> { it.date }.thenBy { it.start })
+
+fun Exam.countdown(now: Instant, zone: ZoneId = CoreFunctions.zone): String {
+    val startAt = startAt(zone)
+    if (now >= endAt(zone)) return "已结束"
+    if (now >= startAt) return "考试中"
+    val minutes = (Duration.between(now, startAt).toMillis() + 59999) / 60000
+    val days = java.time.temporal.ChronoUnit.DAYS.between(now.atZone(zone).toLocalDate(), LocalDate.parse(date))
+    return when {
+        minutes < 60 -> "还有 ${minutes.coerceAtLeast(1)} 分钟"
+        minutes < 1440 -> "还有 ${minutes / 60} 小时" + if (minutes % 60 == 0L) "" else " ${minutes % 60} 分钟"
+        else -> "还有 $days 天"
+    }
+}
+
+fun AppState.examAgenda(now: Instant): List<Exam> {
+    val (finished, upcoming) = currentExams().partition { it.endAt(CoreFunctions.zone) <= now }
+    return upcoming + finished.asReversed()
+}

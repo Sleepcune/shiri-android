@@ -6,8 +6,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import com.hubra.core.*
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
+import java.time.Instant
 import kotlinx.serialization.json.*
 
 fun examEditor(state: AppState, execute: Execute, exam: Exam? = null) = Editor(
@@ -34,10 +33,9 @@ fun examEditor(state: AppState, execute: Execute, exam: Exam? = null) = Editor(
 )
 
 @Composable
-fun ExamDetails(state:AppState,exam:Exam,edit:Edit,execute:Execute,run:Run) {
+fun ExamDetails(state:AppState,exam:Exam,edit:Edit,execute:Execute,run:Run,now:Instant) {
     val context=LocalContext.current
-    val days=ChronoUnit.DAYS.between(today(),LocalDate.parse(exam.date))
-    val label=when { days>0 -> "还有 $days 天"; days==0L -> "今天"; else -> "已结束" }
+    val label=exam.countdown(now)
     Section(exam.name+" · "+label, "${exam.date}   ${exam.start}–${exam.end}") {
         Text(listOf(exam.room,exam.seat.takeIf { it.isNotBlank() }?.let { "座位 $it" }.orEmpty())
             .filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "考场待定" })
@@ -45,7 +43,7 @@ fun ExamDetails(state:AppState,exam:Exam,edit:Edit,execute:Execute,run:Run) {
         val overlaps=exam.conflicts(state)
         if(overlaps.isNotEmpty()) Text("时间重叠：${overlaps.joinToString()}",color=MaterialTheme.colorScheme.error)
         Text(if(exam.reminderMinutes.isEmpty()) "未开启提醒" else "提前 ${exam.reminderMinutes.joinToString("、")} 分钟提醒",style=MaterialTheme.typography.bodySmall)
-        ActionRow("编辑" to {edit(examEditor(state,execute,exam))},"添加到日历" to {
+        ActionRow("编辑" to {edit(examEditor(state,execute,exam))},"单次添加到日历" to {
             run {
                 val event=Intent(Intent.ACTION_INSERT,CalendarContract.Events.CONTENT_URI)
                     .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME,exam.startAt(CoreFunctions.zone).toEpochMilli())
@@ -57,5 +55,6 @@ fun ExamDetails(state:AppState,exam:Exam,edit:Edit,execute:Execute,run:Run) {
                 "请在日历中确认保存，后续改期需同步修改日历"
             }
         })
+        ExamCalendarButton(exam, run)
     }
 }

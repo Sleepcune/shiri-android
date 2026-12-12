@@ -123,6 +123,13 @@ fun taskCourseLabel(s:AppState,t:Task):String? {
     val appearance=s.settings.timetableAppearances[s.settings.activeSemesterId]?:TimetableAppearance()
     val days=if(appearance.showWeekends)7 else 5
     val exams=remember(s.exams,s.settings.activeSemesterId){s.currentExams()}
+    val showCountdown = management == "考试安排" || selectedIds.any { it.startsWith("exam:") }
+    val examNow by produceState(java.time.Instant.now(), showCountdown) {
+        while (showCountdown) {
+            value = java.time.Instant.now()
+            kotlinx.coroutines.delay(60_000L - value.toEpochMilli() % 60_000L)
+        }
+    }
     val monday=LocalDate.parse(s.settings.semesterStart).plusWeeks(pager.currentPage.toLong())
     Column(Modifier.fillMaxSize()){
         val currentWeek=CoreFunctions.weekNumber(s.settings,today())
@@ -155,7 +162,9 @@ fun taskCourseLabel(s:AppState,t:Task):String? {
                 if(management=="考试安排"){
                     ActionRow("新增考试" to {edit(examEditor(s,execute))})
                     if(exams.isEmpty()) Empty("本学期还没有考试安排")
-                    exams.sortedBy { it.date < today().toString() }.forEach { ExamDetails(s,it,edit,execute,run) }
+                    s.examAgenda(examNow).forEach { exam ->
+                        key(exam.id) { ExamDetails(s,exam,edit,execute,run,examNow) }
+                    }
                 } else if(management=="课程管理"){
                     ActionRow("新增课程" to {edit(courseEditor(execute,semesterId=s.settings.activeSemesterId))},"JSON 导入" to {backup("courses-in")},"JSON 导出" to {backup("courses-out")})
                     if(activeCourses(s).isEmpty())Empty("当前学期没有课程，可以导入截图或手动新增。")
@@ -190,7 +199,7 @@ fun taskCourseLabel(s:AppState,t:Task):String? {
     if(weeks)ModalBottomSheet(onDismissRequest={weeks=false}){Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState())){Text("选择周次",style=MaterialTheme.typography.titleLarge);repeat(s.settings.semesterWeeks){i->TextButton(onClick={weeks=false;scope.launch{pager.animateScrollToPage(i)}},modifier=Modifier.fillMaxWidth()){Text("第 ${i+1} 周 · ${LocalDate.parse(s.settings.semesterStart).plusWeeks(i.toLong())}")}}}}
     if(appearanceOpen)TimetableAppearanceSheet(s,execute,run,pickBackground){appearanceOpen=false}
     if(selectedIds.isNotEmpty())ModalBottomSheet(onDismissRequest={selectedIds=emptyList()}){Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        exams.filter { "exam:"+it.id in selectedIds }.forEach { ExamDetails(s,it,edit,execute,run) }
+        exams.filter { "exam:"+it.id in selectedIds }.forEach { ExamDetails(s,it,edit,execute,run,examNow) }
         val selected=selectedDate?.let{CoreFunctions.occurrences(s,it).filter{o->o.id in selectedIds}}.orEmpty()
         if(selected.size>1)Text("这些课程时间重叠，请核对安排",color=MaterialTheme.colorScheme.error)
         selected.forEach{o->Section(o.name){Text("${o.date} · ${o.start}–${o.end}\n${o.startPeriod}–${o.endPeriod} 节 · ${o.room}\n${o.teacher}");if(o.pending)Text("完整周次待补全");ActionRow("调整这次课" to {selectedIds=emptyList();val ex=s.courseExceptions.find{!it.deleted && it.ruleId==o.ruleId && it.date==o.id.substringAfter(':')};edit(exceptionEditor(s,execute,o,ex))},"编辑规则" to {selectedIds=emptyList();s.courseRules.find{it.id==o.ruleId}?.let{edit(ruleEditor(s,execute,it))}})}}
