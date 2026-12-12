@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.room.withTransaction
 import com.hubra.core.*
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,6 +18,10 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import com.hubra.app.ai.ChatHistory
+
+internal object StateRowJson {
+    val json = Json(HubraJson.json) { prettyPrint = false }
+}
 
 /** One persisted aggregate makes domain operations and undo atomic, including transfers. */
 class StateRepository(context: Context) {
@@ -34,11 +39,11 @@ class StateRepository(context: Context) {
             if (!initialized) {
                 val loaded = database.withTransaction {
                     val stored = database.stateDao().get()
-                    if (stored == null) { database.stateDao().put(StateRow(revision = mutableState.value.revision, payload = HubraJson.json.encodeToString(mutableState.value))); mutableState.value }
+                    if (stored == null) { database.stateDao().put(StateRow(revision = mutableState.value.revision, payload = StateRowJson.json.encodeToString(mutableState.value))); mutableState.value }
                     else {
-                        val original=HubraJson.json.decodeFromString<AppState>(stored.payload)
+                        val original=StateRowJson.json.decodeFromString<AppState>(stored.payload)
                         val migrated=StateMigration.toV3(original,Instant.now())
-                        if(migrated!=original)database.stateDao().put(StateRow(revision=migrated.revision,payload=HubraJson.json.encodeToString(migrated)))
+                        if(migrated!=original)database.stateDao().put(StateRow(revision=migrated.revision,payload=StateRowJson.json.encodeToString(migrated)))
                         migrated
                     }
                 }
@@ -65,11 +70,11 @@ class StateRepository(context: Context) {
                 currentCoroutineContext().ensureActive()
                 withContext(NonCancellable) {
                 val transition = database.withTransaction {
-                    val current = database.stateDao().get()?.let { HubraJson.json.decodeFromString<AppState>(it.payload) } ?: mutableState.value
+                    val current = database.stateDao().get()?.let { StateRowJson.json.decodeFromString<AppState>(it.payload) } ?: mutableState.value
                     if(requestId!=null && (expectedEpoch!=requestEpoch || current.messages.none { it.id==requestId && it.role=="user" && it.pending }))throw CancellationException("对话已清除或数据已恢复，停止后续操作")
                     val transition = DomainEngine.apply(current, operation, Instant.now())
                     if (transition.state != current) {
-                        database.stateDao().put(StateRow(revision = transition.state.revision, payload = HubraJson.json.encodeToString(transition.state)))
+                        database.stateDao().put(StateRow(revision = transition.state.revision, payload = StateRowJson.json.encodeToString(transition.state)))
                     }
                     transition
                 }
@@ -94,10 +99,10 @@ class StateRepository(context: Context) {
                 currentCoroutineContext().ensureActive()
                 withContext(NonCancellable) {
                 val committed = database.withTransaction {
-                    val current = database.stateDao().get()?.let { HubraJson.json.decodeFromString<AppState>(it.payload) } ?: mutableState.value
+                    val current = database.stateDao().get()?.let { StateRowJson.json.decodeFromString<AppState>(it.payload) } ?: mutableState.value
                     if(requestId!=null && (expectedEpoch!=requestEpoch || current.messages.none { it.id==requestId && it.role=="user" && it.pending }))return@withTransaction null
                     val next = transform(current).copy(revision = current.revision + 1)
-                    database.stateDao().put(StateRow(revision = next.revision, payload = HubraJson.json.encodeToString(next)))
+                    database.stateDao().put(StateRow(revision = next.revision, payload = StateRowJson.json.encodeToString(next)))
                     next
                 }
                 if(committed!=null)mutableState.value = committed
