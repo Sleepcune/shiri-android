@@ -3,7 +3,9 @@ package com.hubra.app.ui
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import com.hubra.core.Period
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.math.max
 import kotlin.math.min
 
@@ -17,10 +19,13 @@ object TimetableStyle {
     /** 压暗下限：再暗就变成灰黑一片，看不出课程色，此时改用墨色字。 */
     private const val MIN_DEEPEN = .42f
     private val INK = Color(0xFF1C1B1A)
+    val examTint = Color(0xFFE56B5D)
     /** 旧版本写入的默认纸色；这些值视为“跟随主题背景”，使深色模式与配色方案生效。 */
     private val defaultPapers = setOf("#F5F1E8", "#F3F4FC", "#F3F2EF")
 
     data class CourseStyle(val fill: Color, val text: Color)
+
+    data class RowSpan(val first: Int, val last: Int)
 
     fun contrast(a: Color, b: Color): Double {
         val la = a.luminance() + .05; val lb = b.luminance() + .05
@@ -53,6 +58,32 @@ object TimetableStyle {
 
     fun background(configured: String, themeBackground: Color): Color =
         if (configured.trim().uppercase() in defaultPapers) themeBackground else parseHex(configured) ?: themeBackground
+
+    fun examRows(periods: List<Period>, start: String, end: String): RowSpan? {
+        if (periods.isEmpty()) return null
+        val startTime = runCatching { LocalTime.parse(start) }.getOrNull() ?: return null
+        val endTime = runCatching { LocalTime.parse(end) }.getOrNull() ?: return null
+        if (!startTime.isBefore(endTime)) return null
+        val overlapping = periods.mapIndexedNotNull { index, period ->
+            val periodStart = runCatching { LocalTime.parse(period.start) }.getOrNull()
+            val periodEnd = runCatching { LocalTime.parse(period.end) }.getOrNull()
+            if (periodStart != null && periodEnd != null && periodStart.isBefore(periodEnd) &&
+                startTime.isBefore(periodEnd) && periodStart.isBefore(endTime)) index else null
+        }
+        if (overlapping.isNotEmpty()) return RowSpan(overlapping.first(), overlapping.last())
+        val nearest = periods.mapIndexedNotNull { index, period ->
+            val periodStart = runCatching { LocalTime.parse(period.start) }.getOrNull()
+            val periodEnd = runCatching { LocalTime.parse(period.end) }.getOrNull()
+            if (periodStart == null || periodEnd == null || !periodStart.isBefore(periodEnd)) return@mapIndexedNotNull null
+            val distance = when {
+                endTime <= periodStart -> periodStart.toSecondOfDay() - endTime.toSecondOfDay()
+                startTime >= periodEnd -> startTime.toSecondOfDay() - periodEnd.toSecondOfDay()
+                else -> 0
+            }
+            index to distance
+        }.minByOrNull { it.second }?.first
+        return nearest?.let { RowSpan(it, it) }
+    }
 
     fun range(monday: LocalDate): String {
         val sunday=monday.plusDays(6)

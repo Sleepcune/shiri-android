@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import com.hubra.app.ui.SuriPalettes
 import com.hubra.app.ui.TimetableStyle
+import com.hubra.core.Period
 import java.time.LocalDate
 import kotlin.test.*
 
@@ -47,5 +48,34 @@ class TimetableStyleTest {
     @Test fun weekRangeFitsOneLineAndIncludesCrossYear() {
         assertEquals("2026/12/21 – 12/27",TimetableStyle.range(LocalDate.parse("2026-12-21")))
         assertEquals("2026/12/28 – 2027/1/3",TimetableStyle.range(LocalDate.parse("2026-12-28")))
+    }
+
+    @Test fun examsUseOneSharedTintAndMapToOverlappingRows() {
+        assertEquals(Color(0xFFE56B5D), TimetableStyle.examTint)
+        assertEquals(1f, TimetableStyle.examTint.alpha)
+        val periods = listOf(
+            Period(1, "08:00", "08:50"),
+            Period(2, "09:00", "09:50"),
+            Period(3, "10:10", "11:00"),
+            Period(4, "11:10", "12:00")
+        )
+        assertEquals(TimetableStyle.RowSpan(1, 2), TimetableStyle.examRows(periods, "09:20", "10:40"))
+        assertEquals(TimetableStyle.RowSpan(0, 3), TimetableStyle.examRows(periods, "08:00", "12:00"))
+    }
+
+    @Test fun examRowsRejectInvalidTimesAndUseNearestRowOutsideTheSchedule() {
+        val periods = listOf(
+            Period(1, "08:00", "08:50"),
+            Period(2, "09:00", "09:50"),
+            Period(3, "10:10", "11:00"),
+            Period(4, "11:10", "12:00")
+        )
+        assertNull(TimetableStyle.examRows(emptyList(), "09:00", "10:00"))
+        assertNull(TimetableStyle.examRows(periods, "not-a-time", "10:00"))
+        assertNull(TimetableStyle.examRows(periods, "10:00", "not-a-time"))
+        assertNull(TimetableStyle.examRows(periods, "10:00", "10:00"))
+        assertNull(TimetableStyle.examRows(periods, "11:00", "10:00"))
+        assertEquals(TimetableStyle.RowSpan(0, 0), TimetableStyle.examRows(periods, "07:00", "07:30"))
+        assertEquals(TimetableStyle.RowSpan(3, 3), TimetableStyle.examRows(periods, "13:00", "14:00"))
     }
 }

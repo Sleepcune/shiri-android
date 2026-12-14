@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hubra.core.CourseOccurrence
+import com.hubra.core.Exam
 import com.hubra.core.Period
 import com.hubra.core.TimetableAppearance
 import java.time.LocalDate
@@ -40,6 +41,20 @@ internal fun CourseBlock(o: CourseOccurrence, tint: Color, background: Color, a:
         if (o.room.isNotBlank()) Text("@" + o.room, fontSize = minor.sp, lineHeight = (minor + 2.5f).sp, fontWeight = FontWeight.Medium, color = style.text, fontFamily = FontFamily.SansSerif, overflow = TextOverflow.Clip)
         if (a.showTeacher && o.teacher.isNotBlank()) Text(o.teacher, fontSize = minor.sp, lineHeight = (minor + 2).sp, color = style.text.copy(alpha = .85f), fontFamily = FontFamily.SansSerif, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (o.pending) Text("周次待补", fontSize = minor.sp, lineHeight = (minor + 2).sp, color = style.text.copy(alpha = .78f), fontFamily = FontFamily.SansSerif)
+    }
+}
+
+@Composable
+internal fun ExamBlock(exam: Exam, background: Color, a: TimetableAppearance, modifier: Modifier = Modifier) {
+    val style = TimetableStyle.course(TimetableStyle.examTint, a.opacity, background)
+    val size = a.fontSizeSp.toFloat()
+    val minor = (size - 1.5f).coerceAtLeast(8.5f)
+    Column(modifier.clip(RoundedCornerShape(a.cornerRadiusDp.dp)).background(style.fill).padding(horizontal = 3.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text("考试", fontSize = minor.sp, lineHeight = (minor + 2).sp, fontWeight = FontWeight.Bold, color = style.text, fontFamily = FontFamily.SansSerif)
+        Text(exam.name, fontSize = size.sp, lineHeight = (size + 3).sp, fontWeight = FontWeight.SemiBold, color = style.text, fontFamily = FontFamily.SansSerif, overflow = TextOverflow.Clip)
+        if (exam.room.isNotBlank()) Text("@" + exam.room, fontSize = minor.sp, lineHeight = (minor + 2.5f).sp, fontWeight = FontWeight.Medium, color = style.text, fontFamily = FontFamily.SansSerif, overflow = TextOverflow.Clip)
+        if (a.showTimes) Text("${exam.start}–${exam.end}", fontSize = minor.sp, lineHeight = (minor + 2).sp, color = style.text.copy(alpha = .85f), fontFamily = FontFamily.SansSerif, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

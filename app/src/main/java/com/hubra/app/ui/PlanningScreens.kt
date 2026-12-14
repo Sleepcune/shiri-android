@@ -133,8 +133,6 @@ fun taskCourseLabel(s:AppState,t:Task):String? {
     val monday=LocalDate.parse(s.settings.semesterStart).plusWeeks(pager.currentPage.toLong())
     Column(Modifier.fillMaxSize()){
         val currentWeek=CoreFunctions.weekNumber(s.settings,today())
-        val sunday=monday.plusDays(6)
-        val weekExams=exams.filter { it.date in monday.toString()..sunday.toString() }
         val dateRange=TimetableStyle.range(monday)
         val compact=androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360 ||
             androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
@@ -150,7 +148,7 @@ fun taskCourseLabel(s:AppState,t:Task):String? {
         Row(Modifier.fillMaxWidth().padding(horizontal=14.dp),verticalAlignment=Alignment.CenterVertically) {
             Text(dateRange,Modifier.weight(1f),fontSize=14.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             TextButton(onClick={management=if(management=="考试安排") "" else "考试安排"}){
-                Text(if(management=="考试安排") "周课表" else if(weekExams.isEmpty() || compact) "考试安排" else "本周 ${weekExams.size} 场考试",maxLines=1)
+                Text(if(management=="考试安排") "周课表" else "考试安排",maxLines=1)
             }
         }
         if(management.isBlank()) {
@@ -215,28 +213,40 @@ fun taskCourseLabel(s:AppState,t:Task):String? {
     val attachment=a.backgroundAttachmentId?.let{id->s.attachments.find{it.id==id && it.deletedAt==null && !it.deletionPending}}
     // 节次栏文字：跟随主题；自定义背景色或背景图时按背景亮度取墨色/纸色。
     val gutterColor=if(background==themeBackground && attachment==null)MaterialTheme.colorScheme.onSurfaceVariant else if(background.luminance()>.4f)Color(0xFF3A3836) else Color(0xFFE8E5DF)
+    val weekExams=remember(s.exams,s.settings.activeSemesterId,monday) {
+        s.currentExams().filter { it.date in monday.toString()..monday.plusDays(6).toString() }
+    }
     Box(Modifier.fillMaxSize().background(background)) {
         if(attachment!=null)AsyncImage(model=AttachmentManager(context).file(attachment),contentDescription="课表背景",modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Crop,alpha=.35f)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        val weekExams=remember(s.exams,s.settings.activeSemesterId,monday) {
-            s.currentExams().filter { it.date in monday.toString()..monday.plusDays(6).toString() }
-        }
-        weekExams.forEach { exam ->
-            Surface(onClick={select(LocalDate.parse(exam.date),listOf("exam:"+exam.id))},
-                modifier=Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=2.dp),
-                shape=RoundedCornerShape(8.dp),color=MaterialTheme.colorScheme.tertiaryContainer){
-                Text("考试 · ${exam.name}   ${exam.date.takeLast(5)}  ${exam.start}–${exam.end}  ${exam.room}",
-                    modifier=Modifier.padding(10.dp),style=MaterialTheme.typography.labelLarge)
-            }
-        }
         Row(Modifier.fillMaxWidth().padding(start=4.dp,end=4.dp,bottom=12.dp)) {
             TimetablePeriodColumn(s.settings.periods,a,rowHeight,gutterColor)
-            repeat(days){day->val date=monday.plusDays(day.toLong());val items=remember(s.settings,s.semesters,s.courses,s.courseRules,s.courseExceptions,date) { CoreFunctions.occurrences(s,date) }
+            repeat(days){day->
+                val date=monday.plusDays(day.toLong())
+                val items=remember(s.settings,s.semesters,s.courses,s.courseRules,s.courseExceptions,date) { CoreFunctions.occurrences(s,date) }
+                val examsForDay=weekExams.filter { it.date==date.toString() }
+                val examPlacements=examsForDay.mapNotNull { exam ->
+                    TimetableStyle.examRows(s.settings.periods,exam.start,exam.end)?.let { it to exam }
+                }
                 Box(Modifier.weight(1f).height(rowHeight*s.settings.periods.size).background(if(date==today())MaterialTheme.colorScheme.onSurface.copy(alpha=.04f) else Color.Transparent,RoundedCornerShape(4.dp))) {
                     conflictGroups(items).forEach{group->val o=group.first();val start=group.minOf{it.startPeriod};val end=group.maxOf{it.endPeriod};val index=s.settings.periods.indexOfFirst{it.number==start};val endIndex=s.settings.periods.indexOfFirst{it.number==end};if(index>=0 && endIndex>=index){
                         val tint=TimetableStyle.parseHex(o.color)?:MaterialTheme.colorScheme.primary
                         CourseBlock(o,tint,background,a,Modifier.offset(y=rowHeight*index).fillMaxWidth().height(rowHeight*(endIndex-index+1)).padding(1.dp).clickable{select(date,group.map{it.id})},overlap=group.size)
                     }}
+                    examPlacements.forEach { (span,exam) ->
+                        val overlapsCourse=items.any { course ->
+                            val courseStart=s.settings.periods.indexOfFirst { it.number==course.startPeriod }
+                            val courseEnd=s.settings.periods.indexOfLast { it.number==course.endPeriod }
+                            courseStart>=0 && courseEnd>=courseStart && courseStart<=span.last && span.first<=courseEnd
+                        }
+                        ExamBlock(exam,background,a,Modifier
+                            .offset(y=rowHeight*span.first)
+                            .then(if(overlapsCourse) Modifier.align(Alignment.TopEnd) else Modifier)
+                            .fillMaxWidth(if(overlapsCourse) .46f else 1f)
+                            .height(rowHeight*(span.last-span.first+1))
+                            .padding(1.dp)
+                            .clickable { select(date,listOf("exam:"+exam.id)) })
+                    }
                 }
             }
         }
